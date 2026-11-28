@@ -311,7 +311,7 @@ extension View {
 /// Lays buttons side by side across the full width, each as wide as its own
 /// label needs plus an equal share of what's left, so "CLEAR ENTRY" gets
 /// more room than "SHARE" and the group always spans the page.
-struct FloButtonRow: Layout {
+struct FloButtonRow: SwiftUI.Layout {
     var spacing: CGFloat = FloSpacing.md
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
