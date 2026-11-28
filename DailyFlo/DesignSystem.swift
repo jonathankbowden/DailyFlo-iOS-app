@@ -84,6 +84,26 @@ extension Color {
     }
 }
 
+// MARK: - CI screenshot hooks (DEBUG only)
+enum ScreenshotArgs {
+    /// `--tab=N` picks the starting tab in CI screenshot runs.
+    static var tab: Int? {
+        #if DEBUG
+        for arg in ProcessInfo.processInfo.arguments where arg.hasPrefix("--tab=") {
+            return Int(arg.dropFirst(6))
+        }
+        #endif
+        return nil
+    }
+    static func has(_ flag: String) -> Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains(flag)
+        #else
+        return false
+        #endif
+    }
+}
+
 // MARK: - Navigation signals
 extension Notification.Name {
     /// Switch to the Calendar tab (the FLO wordmark on any screen).

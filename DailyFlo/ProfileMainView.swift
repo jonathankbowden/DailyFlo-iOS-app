@@ -11,7 +11,7 @@ import SwiftUI
 
 // MARK: - Profile Main View
 struct ProfileMainView: View {
-    @State private var selectedTab: ProfileTab = .cycle
+    @State private var selectedTab: ProfileTab = ScreenshotArgs.has("--settings") ? .settings : .cycle
     @State private var hasAppeared = false
     @State private var showConnect = false
     @State private var showAccountSettings = false

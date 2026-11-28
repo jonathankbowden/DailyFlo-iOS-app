@@ -10,11 +10,11 @@ import SwiftUI
 struct ContentView: View {
     // Tabs, left to right: 0=Calendar, 1=Journal, [+ FAB], 2=Profile, 3=Pause.
     // Calendar is the default tab on launch — it's the app's home screen.
-    @State private var selectedTab = 0
+    @State private var selectedTab = ScreenshotArgs.tab ?? 0
     /// The center + logs a period (Brittany's review, Nov 25). Journal
     /// entries start from a calendar date instead.
     @State private var showLogCycle = false
-    @State private var showNewEntry = false
+    @State private var showNewEntry = ScreenshotArgs.has("--open-entry")
 
     // Single Pro gate for the whole app. Entitlement is checked once, here at
     // the top level, right after onboarding/sign-in land the user on the tabs —

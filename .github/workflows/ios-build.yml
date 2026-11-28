@@ -57,6 +57,14 @@ jobs:
           xcrun simctl io "$DEV" screenshot shots/00_live.png
           DOCS="$(xcrun simctl get_app_container "$DEV" "$BID" data)/Documents"
           cp "$DOCS"/*.png shots/ || true
+          # Each tab live (Debug-only launch args pick the screen).
+          for shot in "journal --tab=1" "profile --tab=2" "settings --tab=2 --settings" "pause --tab=3" "entry --tab=1 --open-entry"; do
+            set -- $shot; name=$1; shift
+            xcrun simctl terminate "$DEV" "$BID" || true
+            xcrun simctl launch "$DEV" "$BID" --screenshots "$@"
+            sleep 12
+            xcrun simctl io "$DEV" screenshot "shots/live_$name.png"
+          done
           # Splash / loading screen: relaunch without --screenshots.
           xcrun simctl terminate "$DEV" "$BID" || true
           xcrun simctl launch "$DEV" "$BID"
