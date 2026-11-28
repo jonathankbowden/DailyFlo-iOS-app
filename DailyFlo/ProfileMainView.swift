@@ -561,7 +561,7 @@ struct ProfileMainView: View {
 
             // Manage plan
             settingsSectionLabel("MANAGE PLAN")
-            settingsRow(title: "Cancel subscription", icon: "xmark.circle.fill") {
+            settingsRow(title: "Deactivate account", icon: "person.crop.circle.badge.xmark") {
                 Task { await openManageSubscriptions() }
             }
 

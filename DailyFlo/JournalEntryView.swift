@@ -11,13 +11,12 @@ import PhotosUI
 /// One journal entry, new or posted, presented as a `.large` sheet that only
 /// the back button closes (Brittany's review, Nov 25: no swipe-down, no ✕).
 ///
-/// `entry == nil` = compose for `date` (defaults to today). Under the
-/// one-entry-per-day rule the init first resolves any existing entry on that
-/// day and, if found, opens it as a posted entry instead of a blank composer.
+/// `entry == nil` = compose a new entry for `date` (defaults to today); a day
+/// can hold several, each with its own time mark.
 ///
 /// One screen for reading and writing: the title and text are always live
-/// fields, so tapping the text starts editing in place. There is no Save
-/// button: the entry autosaves on back, as long as a feeling is picked. A new
+/// fields, so tapping the text starts editing in place. SAVE stamps the time
+/// and closes; back also saves, as long as a feeling is picked. A new
 /// entry closed without a feeling is discarded. The bottom bar is CLEAR ENTRY
 /// (delete with a 5s Undo, no confirm) and SHARE (iOS share sheet).
 struct JournalEntryView: View {
@@ -34,6 +33,9 @@ struct JournalEntryView: View {
     @State private var entryTitle: String
     @State private var entryBody: String
     @State private var photoImage: UIImage?
+    /// Symptom labels checked for this entry (`SymptomCatalog`).
+    @State private var selectedSymptoms: [String]
+    @State private var showSymptomPicker = ScreenshotArgs.has("--open-symptoms")
     /// True when `photoImage` changed since the last save.
     @State private var photoDirty = false
     @State private var selectedPhoto: PhotosPickerItem?
@@ -49,6 +51,7 @@ struct JournalEntryView: View {
         let title: String
         let body: String
         let photo: UIImage?
+        let symptoms: [String]
     }
 
     private let feelingRowInset: CGFloat = 30
@@ -62,11 +65,9 @@ struct JournalEntryView: View {
         self.journalManager = journalManager
         self.onDismiss = onDismiss
 
-        // One-entry-per-day enforcement, shared by every create surface (the
-        // tab-bar FAB, the calendar day view, the journal grid): when opened to
-        // add a "new" entry, if the target day already has one, open that
-        // entry instead of composing a duplicate. `date` falls back to today.
-        let resolvedEntry = entry ?? journalManager.entry(for: date ?? Date())
+        // A day can hold several entries (Nov 28, 2026): opened without an
+        // entry, this always composes a new one for `date` (default today).
+        let resolvedEntry = entry
         openedPosted = resolvedEntry != nil
         _currentEntry = State(initialValue: resolvedEntry)
 
@@ -77,14 +78,24 @@ struct JournalEntryView: View {
             _entryTitle = State(initialValue: parts.title)
             _entryBody = State(initialValue: parts.body)
             _photoImage = State(initialValue: JournalPhotoStore.image(forStoredPath: resolvedEntry.userPhotoURL))
+            _selectedSymptoms = State(initialValue: resolvedEntry.symptoms ?? [])
         } else {
-            let day = date ?? Date()
             _selectedEmotion = State(initialValue: nil)
-            _entryDate = State(initialValue: day)
+            _entryDate = State(initialValue: Self.stamp(day: date ?? Date()))
+            _selectedSymptoms = State(initialValue: [])
             _entryTitle = State(initialValue: "")
             _entryBody = State(initialValue: "")
             _photoImage = State(initialValue: nil)
         }
+    }
+
+    /// The given calendar day at the current time of day: the time mark an
+    /// entry carries (refreshed when a new entry first saves).
+    private static func stamp(day: Date, now: Date = Date()) -> Date {
+        let cal = Calendar.current
+        let time = cal.dateComponents([.hour, .minute, .second], from: now)
+        return cal.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0,
+                        second: time.second ?? 0, of: day) ?? day
     }
 
     /// Inverse of the `"\(title)\n\(body)"` join in `composedNote`. If the
@@ -118,6 +129,10 @@ struct JournalEntryView: View {
 
                     feelingRow
                         .padding(.top, 10)
+                        .padding(.bottom, 16)
+
+                    symptomsRow
+                        .padding(.horizontal, feelingRowInset)
                         .padding(.bottom, 20)
 
                     FloRuleLine()
@@ -146,6 +161,9 @@ struct JournalEntryView: View {
             Task { await importPhoto(newItem) }
         }
         .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhoto, matching: .images)
+        .sheet(isPresented: $showSymptomPicker) {
+            SymptomPickerSheet(selection: $selectedSymptoms)
+        }
         .onDisappear {
             autosave()
         }
@@ -165,19 +183,72 @@ struct JournalEntryView: View {
                 Text(formattedDate)
                     .font(.floInter(16))
                     .foregroundStyle(Color.black)
+
+                // Time mark + phase (Brittany's sketch: "8:08 AM · Follicular Phase").
+                Text("\(formattedTime)  ·  \(CycleManager.shared.phase(for: entryDate).name)")
+                    .font(.floInter(13))
+                    .foregroundStyle(Color.floInk)
             }
 
             Spacer()
+
+            shareButton
         }
         .padding(.leading, FloSpacing.sm)
         .padding(.trailing, FloSpacing.md)
         .padding(.vertical, 12)
     }
 
+    private var formattedTime: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "h:mm a"
+        return formatter.string(from: entryDate)
+    }
+
     private var formattedDate: String {
         let formatter = DateFormatter()
         formatter.dateFormat = "MMMM d, yyyy"
         return formatter.string(from: entryDate)
+    }
+
+    // MARK: - Symptoms
+
+    /// "Symptoms:" with a SELECT + button that opens the checklist; what's
+    /// checked reads underneath.
+    private var symptomsRow: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center) {
+                Text("Symptoms:")
+                    .font(.floSerif(size: 22))
+                    .foregroundStyle(Color.black)
+
+                Spacer()
+
+                Button {
+                    FloHaptics.light()
+                    showSymptomPicker = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(selectedSymptoms.isEmpty ? "SELECT" : "EDIT")
+                            .font(.floInter(12, bold: true))
+                            .foregroundStyle(Color.black)
+                        FloIcon(selectedSymptoms.isEmpty ? "plus" : "square.and.pencil", size: 14)
+                            .foregroundStyle(Color.floDeepTeal)
+                    }
+                    .padding(.horizontal, 14)
+                    .floButtonShape(height: 34)
+                }
+                .buttonStyle(.floPressed)
+                .accessibilityLabel(selectedSymptoms.isEmpty ? "Select symptoms" : "Edit symptoms")
+            }
+
+            if !selectedSymptoms.isEmpty {
+                Text(selectedSymptoms.joined(separator: "  ·  "))
+                    .font(.floInter(14))
+                    .foregroundStyle(Color.black)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     // MARK: - Feeling row
@@ -343,25 +414,38 @@ struct JournalEntryView: View {
     // MARK: - Bottom bar
 
     private var hasContent: Bool {
-        selectedEmotion != nil || !entryTitle.isEmpty || !entryBody.isEmpty || photoImage != nil
+        selectedEmotion != nil || !entryTitle.isEmpty || !entryBody.isEmpty
+            || photoImage != nil || !selectedSymptoms.isEmpty
     }
 
-    /// CLEAR ENTRY + SHARE, equal widths, a hairline above (Brittany's sketch).
+    /// CLEAR + SAVE, equal widths, a hairline above (Brittany's sketch).
+    /// SAVE stamps the time and closes; it needs a feeling picked.
     private var actionRow: some View {
         FloButtonRow(spacing: FloSpacing.md) {
-            OutlinedActionButton(title: "Clear entry", icon: "xmark.circle.fill") {
+            OutlinedActionButton(title: "Clear", icon: "xmark.circle.fill") {
                 clearEntry()
             }
             .disabled(!hasContent)
 
-            shareButton
-                .disabled(composedNote.isEmpty && photoImage == nil)
+            OutlinedActionButton(title: "Save", icon: "checkmark") {
+                saveAndClose()
+            }
+            .disabled(selectedEmotion == nil)
+            .opacity(selectedEmotion == nil ? 0.5 : 1)
         }
     }
 
-    /// iOS share sheet: the photo (if any) with the title and text.
+    /// Header share icon: the iOS share sheet with the photo (if any) and text.
     @ViewBuilder
     private var shareButton: some View {
+        shareLink
+            .disabled(composedNote.isEmpty && photoImage == nil)
+            .opacity(composedNote.isEmpty && photoImage == nil ? 0.35 : 1)
+            .accessibilityLabel("Share entry")
+    }
+
+    @ViewBuilder
+    private var shareLink: some View {
         let title = entryTitle.isEmpty ? "Journal entry" : entryTitle
         if let photoImage {
             let image = Image(uiImage: photoImage)
@@ -371,15 +455,22 @@ struct JournalEntryView: View {
                 message: Text(composedNote),
                 preview: SharePreview(title, image: image)
             ) {
-                OutlinedActionLabel(title: "Share", icon: "square.and.arrow.up")
+                shareIcon
             }
             .buttonStyle(.floPressed)
         } else {
             ShareLink(item: composedNote, subject: Text(title)) {
-                OutlinedActionLabel(title: "Share", icon: "square.and.arrow.up")
+                shareIcon
             }
             .buttonStyle(.floPressed)
         }
+    }
+
+    private var shareIcon: some View {
+        FloIcon("square.and.arrow.up", size: 20)
+            .foregroundStyle(Color.black)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -435,6 +526,15 @@ struct JournalEntryView: View {
         onDismiss()
     }
 
+    /// SAVE: writes the entry (a new one gets its time mark now) and closes.
+    private func saveAndClose() {
+        if currentEntry == nil {
+            entryDate = Self.stamp(day: entryDate)
+        }
+        autosave()
+        onDismiss()
+    }
+
     /// CLEAR ENTRY: deletes the stored entry now (JournalManager handles the
     /// local file + queued Storage photo delete), empties the page, and holds
     /// what was there for the 5s Undo. Nothing is left to autosave, because
@@ -445,7 +545,8 @@ struct JournalEntryView: View {
             emotion: selectedEmotion,
             title: entryTitle,
             body: entryBody,
-            photo: photoImage
+            photo: photoImage,
+            symptoms: selectedSymptoms
         )
         if let entry = currentEntry {
             journalManager.deleteEntry(entry)
@@ -458,6 +559,7 @@ struct JournalEntryView: View {
             entryTitle = ""
             entryBody = ""
             photoImage = nil
+            selectedSymptoms = []
             cleared = snapshot
         }
     }
@@ -472,6 +574,7 @@ struct JournalEntryView: View {
             entryTitle = snapshot.title
             entryBody = snapshot.body
             photoImage = snapshot.photo
+            selectedSymptoms = snapshot.symptoms
             cleared = nil
         }
         photoDirty = snapshot.photo != nil
@@ -496,9 +599,11 @@ struct JournalEntryView: View {
         guard let emotion = selectedEmotion else { return }
         let note = composedNote
         let phase = CycleManager.shared.phase(for: entryDate)
+        let symptoms: [String]? = selectedSymptoms.isEmpty ? nil : selectedSymptoms
 
         if let existing = currentEntry {
-            guard existing.emotion != emotion || existing.note != note || photoDirty else { return }
+            guard existing.emotion != emotion || existing.note != note || photoDirty
+                    || (existing.symptoms ?? []) != selectedSymptoms else { return }
 
             var photoURL = existing.userPhotoURL
             if photoDirty {
@@ -515,7 +620,8 @@ struct JournalEntryView: View {
                 intensity: existing.intensity,
                 note: note,
                 cyclePhase: phase,
-                userPhotoURL: photoURL
+                userPhotoURL: photoURL,
+                symptoms: symptoms
             )
             journalManager.updateEntry(updated)
             currentEntry = updated
@@ -525,23 +631,14 @@ struct JournalEntryView: View {
                 emotion: emotion,
                 intensity: 3,
                 note: note,
-                cyclePhase: phase
+                cyclePhase: phase,
+                symptoms: symptoms
             )
             if photoDirty, let photoImage {
                 new.userPhotoURL = JournalPhotoStore.save(photoImage, for: new.id)
             }
             journalManager.addEntry(new)
-            // addEntry may merge into an entry that appeared for this day in
-            // the meantime, so re-read what the store now holds.
-            let stored = journalManager.entry(for: entryDate) ?? new
-            currentEntry = stored
-            if stored.note != note {
-                // Merged with earlier text for the day: show the merged note
-                // so the next autosave doesn't overwrite it with ours alone.
-                let parts = Self.splitNote(stored.note)
-                entryTitle = parts.title
-                entryBody = parts.body
-            }
+            currentEntry = new
         }
         photoDirty = false
         FloHaptics.success()

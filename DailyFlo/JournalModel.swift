@@ -102,7 +102,11 @@ struct JournalEntry: Identifiable, Codable {
     // photo_url column — cloud sync of user photos is a future step.
     var userPhotoURL: String? = nil
 
-    init(id: UUID = UUID(), date: Date = Date(), emotion: CoreEmotion, intensity: Int, note: String, cyclePhase: CyclePhase, userPhotoURL: String? = nil) {
+    /// Symptoms checked for this entry (labels from `SymptomCatalog`). Optional
+    /// so caches written before symptoms existed still decode.
+    var symptoms: [String]? = nil
+
+    init(id: UUID = UUID(), date: Date = Date(), emotion: CoreEmotion, intensity: Int, note: String, cyclePhase: CyclePhase, userPhotoURL: String? = nil, symptoms: [String]? = nil) {
         self.id = id
         self.date = date
         self.emotion = emotion
@@ -110,6 +114,7 @@ struct JournalEntry: Identifiable, Codable {
         self.note = note
         self.cyclePhase = cyclePhase.rawValue
         self.userPhotoURL = userPhotoURL
+        self.symptoms = symptoms
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -120,6 +125,7 @@ struct JournalEntry: Identifiable, Codable {
         case note
         case cyclePhase
         case userPhotoURL
+        case symptoms
     }
 
     var phase: CyclePhase {
@@ -136,7 +142,8 @@ struct JournalEntry: Identifiable, Codable {
             intensity: intensity,
             note: note ?? self.note,
             cyclePhase: phase,
-            userPhotoURL: userPhotoURL ?? self.userPhotoURL
+            userPhotoURL: userPhotoURL ?? self.userPhotoURL,
+            symptoms: symptoms
         )
     }
 

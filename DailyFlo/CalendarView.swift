@@ -8,11 +8,13 @@
 import SwiftUI
 
 struct CalendarView: View {
-    @State private var selectedDate: Date? = nil
+    @State private var selectedDate: Date? = ScreenshotArgs.has("--open-day") ? Date() : nil
     /// Tapping a date opens that day's journal entry (new or existing);
     /// tapping the phase band opens the phase view (Brittany's review, Nov 25).
     @State private var showSingleDay = false
-    @State private var showEntry = false
+    @State private var showEntry = ScreenshotArgs.has("--open-day")
+    /// Whether the tapped date already had entries (list vs. new entry).
+    @State private var dayHasEntries = ScreenshotArgs.has("--open-day")
 
     // Drives scrollPosition anchoring; starts on the current month (offset 0).
     @State private var scrolledMonth: Int? = 0
@@ -92,11 +94,21 @@ struct CalendarView: View {
         }
         .fullScreenCover(isPresented: $showEntry) {
             if let date = selectedDate {
-                JournalEntryView(
-                    date: date,
-                    journalManager: JournalManager.shared,
-                    onDismiss: { showEntry = false }
-                )
+                // A day with entries opens its stack (with ADD ANOTHER ENTRY);
+                // an empty day goes straight to a new entry.
+                if !dayHasEntries {
+                    JournalEntryView(
+                        date: date,
+                        journalManager: JournalManager.shared,
+                        onDismiss: { showEntry = false }
+                    )
+                } else {
+                    JournalDaySheet(
+                        date: date,
+                        journalManager: JournalManager.shared,
+                        onDismiss: { showEntry = false }
+                    )
+                }
             }
         }
         .sheet(isPresented: $showSingleDay, onDismiss: playLogConfirmationIfNeeded) {
@@ -330,6 +342,9 @@ struct CalendarView: View {
             selectedDate = date
         }
         if opensEntry {
+            // Decided at tap time so a first save can't swap the screen
+            // out from under the person writing.
+            dayHasEntries = !JournalManager.shared.entries(for: date).isEmpty
             showEntry = true
         } else {
             showSingleDay = true

@@ -82,8 +82,7 @@ struct SingleDayView: View {
             onLoggedCycle?()
         })
         .sheet(isPresented: $showJournalEntry) {
-            // The one-entry-per-day resolver in JournalEntryView opens this
-            // day's existing entry when there is one, else composes a new one.
+            // Composes a new entry for this day.
             JournalEntryView(
                 date: date,
                 journalManager: journalManager,

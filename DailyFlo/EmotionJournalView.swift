@@ -324,7 +324,7 @@ struct JournalFeedView: View {
 
     var body: some View {
         feedBody
-            .sheet(item: Binding(
+            .fullScreenCover(item: Binding(
                 get: { detailDate.map { JournalDayAnchor(date: $0) } },
                 set: { detailDate = $0?.date }
             )) { anchor in
@@ -336,9 +336,7 @@ struct JournalFeedView: View {
                 get: { newEntryDate.map { JournalDayAnchor(date: $0) } },
                 set: { newEntryDate = $0?.date }
             )) { anchor in
-                // Compose for the tapped day (empty card). Passing the date keeps the
-                // entry on that day and lets the one-entry-per-day resolver open an
-                // existing entry should one exist.
+                // Compose a new entry for the tapped day.
                 JournalEntryView(
                     date: anchor.date,
                     journalManager: JournalManager.shared,
@@ -612,165 +610,147 @@ private struct JournalDayAnchor: Identifiable {
 }
 
 // MARK: - Journal Day Sheet
-/// Sheet presented when a day card is tapped. Hands off to JournalEntryView
-/// for single entries (editable), lists them for multi-entry days, and
-/// shows a calm empty state when nothing has been logged.
+/// A day's entries, stacked oldest to newest with their time marks (Brittany's
+/// sketch), and ADD ANOTHER ENTRY at the bottom. Opened from a calendar date
+/// that already has entries and from the journal feed's day cards.
 struct JournalDaySheet: View {
     let date: Date
     let journalManager: JournalManager
     let onDismiss: () -> Void
 
     @State private var selectedEntry: JournalEntry? = nil
+    @State private var composing = false
 
     private var entries: [JournalEntry] {
-        journalManager.entries(for: date).sorted { $0.date > $1.date }
+        journalManager.entries(for: date).sorted { $0.date < $1.date }
     }
 
     var body: some View {
-        if entries.count == 1, let only = entries.first {
-            // Single entry — go straight to the unified editor.
-            JournalEntryView(entry: only, journalManager: journalManager, onDismiss: onDismiss)
-        } else {
-            multiOrEmptyView
-        }
-    }
+        VStack(spacing: 0) {
+            header
+            FloHairline()
 
-    @ViewBuilder
-    private var multiOrEmptyView: some View {
-        ZStack {
-            Color.floBackground.ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                // Header
-                HStack {
-                    Button {
-                        FloHaptics.light()
-                        onDismiss()
-                    } label: {
-                        HStack(spacing: FloSpacing.xs) {
-                            FloIcon("chevron.left", size: 18)
-                            Text("Journal")
-                                .font(.floBodyMedium)
-                        }
-                        .foregroundColor(.floSage)
-                    }
-                    .floHitTarget()
-
-                    Spacer()
-                }
-                .padding(.horizontal, FloSpacing.lg)
-                .padding(.vertical, FloSpacing.md)
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: FloSpacing.lg) {
-                        VStack(alignment: .leading, spacing: FloSpacing.xs) {
-                            Text(dayHeader.uppercased())
-                                .font(.floLabel)
-                                .foregroundColor(.floGray)
-                                .tracking(2)
-
-                            Text(longDay)
-                                .font(.floDisplaySmall)
-                                .foregroundColor(.floCharcoal)
-                        }
-
-                        if entries.isEmpty {
-                            emptyState
-                        } else {
-                            entryList
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if entries.isEmpty {
+                        Text("Nothing logged on this day yet.")
+                            .font(.floReading(16))
+                            .foregroundStyle(Color.floInk)
+                            .padding(.horizontal, 30)
+                            .padding(.vertical, 28)
+                    } else {
+                        ForEach(entries) { entry in
+                            Button {
+                                FloHaptics.light()
+                                selectedEntry = entry
+                            } label: {
+                                entryRow(entry)
+                            }
+                            .buttonStyle(.plain)
+                            FloRuleLine()
                         }
                     }
-                    .padding(.horizontal, FloSpacing.lg)
-                    .padding(.bottom, FloSpacing.xxl)
                 }
             }
+            .scrollIndicators(.hidden)
+
+            FloHairline()
+
+            OutlinedActionButton(
+                title: entries.isEmpty ? "Add entry" : "Add another entry",
+                icon: "plus"
+            ) {
+                composing = true
+            }
+            .padding(.horizontal, 36)
+            .padding(.top, 12)
+            .padding(.bottom, FloSpacing.md)
         }
+        .background(Color.floBackground.ignoresSafeArea())
         .fullScreenCover(item: $selectedEntry) { entry in
             JournalEntryView(entry: entry, journalManager: journalManager, onDismiss: {
                 selectedEntry = nil
             })
         }
-    }
-
-    private var entryList: some View {
-        VStack(spacing: FloSpacing.md) {
-            ForEach(entries) { entry in
-                Button {
-                    FloHaptics.light()
-                    selectedEntry = entry
-                } label: {
-                    entryRow(entry)
-                }
-                .buttonStyle(.floPressed)
-            }
+        .fullScreenCover(isPresented: $composing) {
+            JournalEntryView(date: date, journalManager: journalManager, onDismiss: {
+                composing = false
+            })
         }
     }
 
-    private func entryRow(_ entry: JournalEntry) -> some View {
-        HStack(spacing: FloSpacing.md) {
-            ZStack {
-                Circle()
-                    .fill(entry.emotion.color.opacity(0.15))
-                    .frame(width: 44, height: 44)
+    private var header: some View {
+        HStack(alignment: .center, spacing: FloSpacing.xs) {
+            FloBackButton(action: onDismiss)
 
-                FloIcon(entry.emotion.icon, size: 21)
-                    .foregroundColor(entry.emotion.color)
-            }
-
-            VStack(alignment: .leading, spacing: FloSpacing.xxs) {
-                Text(entry.emotion.rawValue)
-                    .font(.floBodyMedium)
-                    .fontWeight(.semibold)
-                    .foregroundColor(.floCharcoal)
-
-                Text(entry.formattedTime)
-                    .font(.floBodySmall)
-                    .foregroundColor(.floGray)
-
-                if !entry.note.isEmpty {
-                    Text(entry.note)
-                        .font(.floBodySmall)
-                        .foregroundColor(.floCharcoal)
-                        .lineLimit(2)
-                        .padding(.top, FloSpacing.xxs)
-                }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("DATE:")
+                    .font(.floInter(12, bold: true))
+                    .foregroundStyle(Color.black)
+                Text(longDay)
+                    .font(.floInter(16))
+                    .foregroundStyle(Color.black)
+                Text(CycleManager.shared.phase(for: date).name)
+                    .font(.floInter(13))
+                    .foregroundStyle(Color.floInk)
             }
 
             Spacer()
 
+            Text(entries.count == 1 ? "1 ENTRY" : "\(entries.count) ENTRIES")
+                .font(.floInter(11, bold: true))
+                .foregroundStyle(Color.floInk)
+        }
+        .padding(.leading, FloSpacing.sm)
+        .padding(.trailing, FloSpacing.lg)
+        .padding(.vertical, 12)
+    }
+
+    /// Time mark, feeling, symptoms and the start of the text; photo at right.
+    private func entryRow(_ entry: JournalEntry) -> some View {
+        HStack(alignment: .top, spacing: FloSpacing.md) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(entry.formattedTime)
+                    .font(.floInter(12, bold: true))
+                    .foregroundStyle(Color.black)
+
+                Text(entry.emotion.rawValue)
+                    .font(.floSerif(size: 26))
+                    .foregroundStyle(Color.black)
+
+                if let symptoms = entry.symptoms, !symptoms.isEmpty {
+                    Text(symptoms.joined(separator: "  ·  "))
+                        .font(.floInter(13))
+                        .foregroundStyle(Color.floInk)
+                }
+
+                if !entry.note.isEmpty {
+                    Text(entry.note)
+                        .font(.floReading(16))
+                        .foregroundStyle(Color.black)
+                        .lineLimit(3)
+                        .lineSpacing(4)
+                        .padding(.top, 2)
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            if let image = JournalPhotoStore.image(forStoredPath: entry.userPhotoURL) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 72, height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+
             FloIcon("chevron.right", size: 16)
-                .foregroundColor(.floGray)
+                .foregroundStyle(Color.floInk)
+                .padding(.top, 2)
         }
-        .padding(FloSpacing.md)
-        .background(Color.white)
-        .cornerRadius(FloRadius.lg)
-        .shadow(color: .black.opacity(0.04), radius: 6, x: 0, y: 2)
-    }
-
-    private var emptyState: some View {
-        VStack(alignment: .leading, spacing: FloSpacing.md) {
-            FloIcon("leaf", size: 41)
-                .foregroundColor(.floSage.opacity(0.6))
-
-            Text("Nothing logged on this day.")
-                .font(.floBodyLarge)
-                .foregroundColor(.floCharcoal)
-
-            Text("Use the + button on the tab bar to add an entry.")
-                .font(.floBodySmall)
-                .foregroundColor(.floGray)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(FloSpacing.lg)
-        .background(Color.white)
-        .cornerRadius(FloRadius.lg)
-        .shadow(color: .black.opacity(0.04), radius: 6, x: 0, y: 2)
-    }
-
-    private var dayHeader: String {
-        let f = DateFormatter()
-        f.dateFormat = "EEEE"
-        return f.string(from: date)
+        .padding(.horizontal, 30)
+        .padding(.vertical, 20)
+        .contentShape(Rectangle())
     }
 
     private var longDay: String {

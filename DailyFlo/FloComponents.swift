@@ -280,10 +280,11 @@ struct RoundCloseButton: View {
 /// not a blur shadow, so it stays within "as flat as possible".
 struct FloButtonShape: ViewModifier {
     var fill: Color = .floButtonFill
+    var height: CGFloat = 44
 
     func body(content: Content) -> some View {
         content
-            .frame(height: 44)
+            .frame(height: height)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(fill)
@@ -301,8 +302,8 @@ struct FloButtonShape: ViewModifier {
 }
 
 extension View {
-    func floButtonShape(fill: Color = .floButtonFill) -> some View {
-        modifier(FloButtonShape(fill: fill))
+    func floButtonShape(fill: Color = .floButtonFill, height: CGFloat = 44) -> some View {
+        modifier(FloButtonShape(fill: fill, height: height))
     }
 }
 

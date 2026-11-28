@@ -261,10 +261,10 @@ struct FloShadow {
     static let deep = none
     /// The one exception to flat: Pause cards keep their soft float
     /// (Brittany's review, Nov 25).
-    static let card = Shadow(color: .black.opacity(0.467), radius: 7, x: 9, y: 13)
-    /// Brittany's card shadow (Figma): 9 right, 13 down, blur 7, 16% black.
+    static let card = Shadow(color: .black.opacity(0.467), radius: 7, x: 7, y: 13)
+    /// Brittany's card shadow (Adobe XD 7 / 13 / 14 = X 7, Y 13, blur 14 → radius 7), 16% black.
     /// Floating cards (log cycle) and the journal search field.
-    static let designCard = Shadow(color: .black.opacity(0.161), radius: 7, x: 9, y: 13)
+    static let designCard = Shadow(color: .black.opacity(0.161), radius: 7, x: 7, y: 13)
     /// Soft lift for small controls (Figma play/add buttons): 3 down, blur 3.
     static let control = Shadow(color: .black.opacity(0.161), radius: 3, x: 0, y: 3)
 

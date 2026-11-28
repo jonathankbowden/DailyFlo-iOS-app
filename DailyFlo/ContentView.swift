@@ -14,7 +14,7 @@ struct ContentView: View {
     /// The center + logs a period (Brittany's review, Nov 25). Journal
     /// entries start from a calendar date instead.
     @State private var showLogCycle = false
-    @State private var showNewEntry = ScreenshotArgs.has("--open-entry")
+    @State private var showNewEntry = ScreenshotArgs.has("--open-entry") || ScreenshotArgs.has("--open-seeded-entry")
 
     // Single Pro gate for the whole app. Entitlement is checked once, here at
     // the top level, right after onboarding/sign-in land the user on the tabs —
@@ -89,6 +89,9 @@ struct ContentView: View {
         .logCycleModal(isPresented: $showLogCycle, date: Date())
         .fullScreenCover(isPresented: $showNewEntry) {
             JournalEntryView(
+                entry: ScreenshotArgs.has("--open-seeded-entry")
+                    ? JournalManager.shared.entries(for: Date()).max { $0.date < $1.date }
+                    : nil,
                 date: Date(),
                 journalManager: JournalManager.shared,
                 onDismiss: { showNewEntry = false }
