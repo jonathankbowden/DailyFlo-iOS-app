@@ -138,22 +138,22 @@ struct ScreenHeader: View {
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 47)
 
-            // Eyebrow — uppercase, tracked, small bold, 17pt below the title.
+            // Eyebrow, tight under the title (Brittany's review, Nov 28).
             if let eyebrow {
                 // Figma: Inter Bold 12, black.
                 Text(eyebrow.uppercased())
                     .font(.floInter(12, bold: true))
                     .foregroundColor(.black)
-                    .padding(.top, 17)
+                    .padding(.top, 8)
             }
 
-            // Subtitle — sentence case, 18pt below the eyebrow.
+            // Subtitle, grouped with the eyebrow.
             if let subtitle {
                 // Figma: Inter 16, black.
                 Text(subtitle)
                     .font(.floInter(16))
                     .foregroundColor(.black)
-                    .padding(.top, 18)
+                    .padding(.top, 6)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

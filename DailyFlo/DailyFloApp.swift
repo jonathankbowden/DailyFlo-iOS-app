@@ -40,6 +40,12 @@ struct DailyFloApp: App {
         // app so screens can be captured without a real sign-in.
         if ProcessInfo.processInfo.arguments.contains("--screenshots") {
             _appState = State(initialValue: .main)
+            if UserDefaults.standard.object(forKey: "lastPeriodDate") == nil {
+                UserDefaults.standard.set(
+                    Calendar.current.date(byAdding: .day, value: -9, to: Date()),
+                    forKey: "lastPeriodDate"
+                )
+            }
         }
         #endif
 

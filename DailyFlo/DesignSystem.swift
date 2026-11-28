@@ -131,6 +131,12 @@ extension Font {
         Font.custom(floSerifFaceName, size: size)
     }
 
+    // The original Lunary display face, kept for the splash/loading screen
+    // sayings (Brittany's review, Nov 28).
+    static func floLunaryOriginal(size: CGFloat) -> Font {
+        Font.custom("LUNARY free", size: size)
+    }
+
     // Historical name kept so call sites don't churn: this was the Lunary
     // display face and is now the same DM Serif Display as floSerif.
     static func floLunary(size: CGFloat) -> Font {

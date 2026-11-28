@@ -512,9 +512,18 @@ struct DayCellWithPhase: View {
                 .frame(width: 32, height: 32)
                 .scaleEffect(isSelected ? 1.05 : 1.0)
                 .animation(FloAnimation.springSnappy, value: isSelected)
-                // The number (a 36pt circle) is the date's own target.
-                .contentShape(Circle().inset(by: -2))
+                // Only the number itself opens the journal (a 26pt circle).
+                // The old 36pt target filled ~74% of a 49pt column and left
+                // ~6pt slivers for the phase band, so the band felt untappable.
+                .contentShape(Circle().inset(by: 3))
                 .onTapGesture { onTapDay() }
+                // Press and hold a date for its phase, too.
+                .onLongPressGesture(minimumDuration: 0.4) {
+                    if cycleData.hasPhaseData {
+                        FloHaptics.medium()
+                        onTapPhase()
+                    }
+                }
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel("Journal for day \(day)")
 
