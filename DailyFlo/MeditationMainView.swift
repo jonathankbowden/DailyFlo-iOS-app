@@ -138,7 +138,6 @@ struct MeditationMainView: View {
                     options: MeditationDuration.allCases,
                     selection: $selectedDuration,
                     title: { $0.displayText },
-                    highlight: .floStone
                 )
                 .padding(.top, FloSpacing.lg)
                 .fadeIn(delay: hasAppeared ? 0 : 0.2)
@@ -208,6 +207,13 @@ struct MeditationMainView: View {
                 .scrollPosition(id: durationScrollBinding)
                 .ignoresSafeArea(.container, edges: .bottom)
             }
+        }
+        // The + on this tab is a shuffle: play a random meditation at the
+        // selected length (Brittany, Nov 28).
+        .onReceive(NotificationCenter.default.publisher(for: .floPauseShuffle)) { _ in
+            guard let session = sessions.randomElement() else { return }
+            FloHaptics.medium()
+            playerRequest = PlayerRequest(session: session, duration: selectedDuration)
         }
         .fullScreenCover(item: $playerRequest) { req in
             MeditationPlayerView(
@@ -359,7 +365,7 @@ struct MeditationCard: View {
     private static let aspectHeight: CGFloat = 422
     private static let cornerRadius: CGFloat = 18
     /// Play button fill: #6FA090 at 88%.
-    private static let playFill = Color.floSageX.opacity(0.88)
+    private static let playFill = Color.floAddGreen  // matches the + (Brittany, Nov 28)
 
     private var displayedImageName: String {
         imageVariant(for: displayDuration, in: session)
@@ -394,16 +400,18 @@ struct MeditationCard: View {
                         }
                     )
                     .overlay(alignment: .topLeading) {
-                        VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            // Theme name bigger and tighter (Brittany, Nov 28).
                             Text(session.title)
-                                .font(.floInter(16, bold: true))
+                                .font(.floInter(20, bold: true))
+                                .tracking(-0.2)
                                 .foregroundColor(.white)
 
                             Rectangle()
                                 .fill(Color.white)
                                 .frame(width: 54, height: 1)
 
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            HStack(alignment: .firstTextBaseline, spacing: 3) {
                                 Text("\(displayDuration.rawValue)")
                                     .font(.floLunary(size: 36))
                                     .foregroundColor(.white)
@@ -421,6 +429,7 @@ struct MeditationCard: View {
                             .offset(x: 2) // optical centering of the triangle
                             .frame(width: 70, height: 70)
                             .background(Self.playFill, in: Circle())
+                            .floShadow(FloShadow.control)
                             .accessibilityHidden(true)
                     )
                     .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))

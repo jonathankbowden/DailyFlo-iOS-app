@@ -90,7 +90,7 @@ struct CalendarView: View {
         .onReceive(NotificationCenter.default.publisher(for: .floCalendarToToday)) { _ in
             scrollToToday()
         }
-        .sheet(isPresented: $showEntry) {
+        .fullScreenCover(isPresented: $showEntry) {
             if let date = selectedDate {
                 JournalEntryView(
                     date: date,
@@ -161,13 +161,6 @@ struct CalendarView: View {
         return VStack(spacing: 0) {
             // A line between months. Every month draws it, so month blocks
             // stay equal height (scrollPosition depends on that).
-            // Full-bleed line between months with 24pt above and below
-            // (Brittany's review, Nov 28).
-            FloHairline()
-                .padding(.horizontal, -Layout.screenMargin)
-                .padding(.vertical, 24)
-                .opacity(monthOffset == monthOffsets.first ? 0 : 1)
-
             monthLabelRow(monthAbbrev, firstDayColumn: firstWeekday)
 
             LazyVGrid(columns: CalendarColumns.gridItems, spacing: FloSpacing.xs) {
@@ -194,6 +187,16 @@ struct CalendarView: View {
                     }
                 }
             }
+
+            // Full-bleed line between months, 24pt above and below
+            // (Brittany, Nov 28). It closes each month (hidden after the
+            // last) so the first month starts right under the weekday row;
+            // every month still draws it, keeping heights equal for
+            // scrollPosition.
+            FloHairline()
+                .padding(.horizontal, -Layout.screenMargin)
+                .padding(.vertical, 24)
+                .opacity(monthOffset == monthOffsets.last ? 0 : 1)
         }
         .padding(.horizontal, Layout.screenMargin)
     }
@@ -209,7 +212,8 @@ struct CalendarView: View {
         LazyVGrid(columns: CalendarColumns.gridItems, spacing: 0) {
             ForEach(0..<CalendarColumns.count, id: \.self) { column in
                 // Figma: Inter Bold 10, black.
-                Text(column == firstDayColumn ? abbrev : "")
+                // Left-aligned in the first column (Brittany, Nov 28).
+                Text(column == 0 ? abbrev : "")
                     .font(.floInter(10, bold: true))
                     .foregroundColor(.black)
                     .frame(maxWidth: .infinity)
@@ -453,9 +457,9 @@ struct DayCellWithPhase: View {
     private var isPhaseEnd: Bool { cycleData.isPhaseEnd(for: day) }
 
     // Round left edge if: phase starts OR day is in first column (Monday)
-    private var shouldRoundLeft: Bool { isPhaseStart || columnIndex == 0 }
+    private var shouldRoundLeft: Bool { columnIndex == 0 || day == 1 }
     // Round right edge if: phase ends OR day is in last column (Sunday)
-    private var shouldRoundRight: Bool { isPhaseEnd || columnIndex == 6 }
+    private var shouldRoundRight: Bool { columnIndex == 6 || day == cycleData.daysInMonth }
 
     var body: some View {
         ZStack {
@@ -473,8 +477,6 @@ struct DayCellWithPhase: View {
                         roundRight: shouldRoundRight,
                         cornerRadius: Self.bandHeight / 2
                     ))
-                    .padding(.leading, isPhaseStart && day != 1 ? 4 : 0)
-                    .padding(.trailing, isPhaseEnd && day != cycleData.daysInMonth ? 4 : 0)
                     .opacity(cycleData.isEstimated ? Self.estimatedPhaseOpacity : 1)
                     .offset(y: Self.numberCenterOffset)
                     .animation(FloAnimation.easeOutQuick, value: isSelected)

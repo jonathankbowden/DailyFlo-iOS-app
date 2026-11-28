@@ -405,7 +405,7 @@ struct ProfileMainView: View {
             // Value and unit
             HStack(alignment: .firstTextBaseline, spacing: FloSpacing.xs) {
                 Text(value)
-                    .font(.system(size: 36, weight: .light))
+                    .font(.floSerif(size: 36))
                     .foregroundColor(.floCharcoal)
 
                 Text(unit)
@@ -538,26 +538,40 @@ struct ProfileMainView: View {
             .shadow(color: FloShadow.small.color, radius: FloShadow.small.radius, x: 0, y: FloShadow.small.y)
             .fadeIn(delay: hasAppeared ? 0 : 0.25)
 
-            // Settings rows
+            // Settings rows (Brittany, Nov 28: Cycle Settings, Notifications
+            // and Restore Purchases removed; Restore stays on the paywall).
             let settingsItems: [(String, String)] = [
-                ("Cycle Settings", "arrow.triangle.2.circlepath.circle"),
-                ("Notifications", "bell.circle"),
                 ("Privacy", "lock.circle"),
                 ("Help & Support", "questionmark.circle"),
-                ("About DailyFlo", "info.circle")
+                ("About DailyFLO", "info.circle")
             ]
             ForEach(Array(settingsItems.enumerated()), id: \.offset) { index, data in
-                settingsRow(title: data.0, icon: data.1)
+                if data.0 == "Privacy" {
+                    settingsRow(title: data.0, icon: data.1) {
+                        if let url = URL(string: "https://dailyflo.app/privacy") {
+                            UIApplication.shared.open(url)
+                        }
+                    }
                     .fadeIn(delay: hasAppeared ? 0 : 0.3 + Double(index) * 0.05)
+                } else {
+                    settingsRow(title: data.0, icon: data.1)
+                        .fadeIn(delay: hasAppeared ? 0 : 0.3 + Double(index) * 0.05)
+                }
             }
 
-            restorePurchasesRow
-                .fadeIn(delay: hasAppeared ? 0 : 0.3 + Double(settingsItems.count) * 0.05)
+            // Manage plan
+            settingsSectionLabel("MANAGE PLAN")
+            settingsRow(title: "Cancel subscription", icon: "xmark.circle.fill") {
+                Task { await openManageSubscriptions() }
+            }
 
             #if DEBUG
             developerRow
                 .fadeIn(delay: hasAppeared ? 0 : 0.3 + Double(settingsItems.count + 1) * 0.05)
             #endif
+
+            // My account
+            settingsSectionLabel("MY ACCOUNT")
 
             // Sign out
             Button(action: {
@@ -566,7 +580,7 @@ struct ProfileMainView: View {
             }) {
                 HStack(spacing: FloSpacing.sm) {
                     if isSigningOut {
-                        FloLoadingIndicator(size: 18, color: .floError, lineWidth: 2)
+                        FloLoadingIndicator(size: 18, color: .floCharcoal, lineWidth: 2)
                     } else {
                         FloIcon("rectangle.portrait.and.arrow.right", size: 21)
                     }
@@ -574,14 +588,14 @@ struct ProfileMainView: View {
                     Text("Sign Out")
                         .font(.floButton)
                 }
-                .foregroundColor(.floError)
+                .foregroundColor(.floCharcoal)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, FloSpacing.md)
                 .background(Color.white)
                 .cornerRadius(FloRadius.lg)
                 .overlay(
                     RoundedRectangle(cornerRadius: FloRadius.lg)
-                        .stroke(Color.floError.opacity(0.3), lineWidth: 1)
+                        .stroke(Color.floButtonEdge, lineWidth: 1)
                 )
             }
             .buttonStyle(.floPressed)
@@ -597,7 +611,7 @@ struct ProfileMainView: View {
             }) {
                 HStack(spacing: FloSpacing.sm) {
                     if isDeleting {
-                        FloLoadingIndicator(size: 18, color: .floError, lineWidth: 2)
+                        FloLoadingIndicator(size: 18, color: .floCharcoal, lineWidth: 2)
                     } else {
                         FloIcon("trash", size: 21)
                     }
@@ -605,14 +619,14 @@ struct ProfileMainView: View {
                     Text(isDeleting ? "Deleting…" : "Delete Account")
                         .font(.floButton)
                 }
-                .foregroundColor(.floError)
+                .foregroundColor(.floCharcoal)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, FloSpacing.md)
                 .background(Color.white)
                 .cornerRadius(FloRadius.lg)
                 .overlay(
                     RoundedRectangle(cornerRadius: FloRadius.lg)
-                        .stroke(Color.floError.opacity(0.3), lineWidth: 1)
+                        .stroke(Color.floButtonEdge, lineWidth: 1)
                 )
             }
             .buttonStyle(.floPressed)
@@ -672,17 +686,26 @@ struct ProfileMainView: View {
         .padding(.top, FloSpacing.lg)
     }
 
-    private func settingsRow(title: String, icon: String) -> some View {
+    private func settingsSectionLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.floInter(12, bold: true))
+            .foregroundColor(.black)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, FloSpacing.md)
+    }
+
+    private func settingsRow(title: String, icon: String, action: (() -> Void)? = nil) -> some View {
         Button(action: {
             FloHaptics.light()
-            showComingSoon = true
+            if let action { action() } else { showComingSoon = true }
         }) {
             HStack {
                 FloIcon(icon, size: 23)
                     .foregroundColor(.floCharcoal)
 
+                // DM Serif on the settings page (Brittany, Nov 28).
                 Text(title)
-                    .font(.floBodyMedium)
+                    .font(.floSerif(size: 18))
                     .foregroundColor(.floCharcoal)
 
                 Spacer()

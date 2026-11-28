@@ -43,9 +43,11 @@ extension Color {
     static let floInk = Color(hex: "707070")            // Outlined button border (Figma)
     static let floButtonFill = Color(hex: "F8F8F8")     // Outlined button fill (Figma)
     static let floButtonPlate = Color(hex: "ECEFEC")    // Offset plate behind buttons (Figma)
+    static let floButtonEdge = Color(hex: "BDBDBD")     // Button + close-circle outline (lighter, Nov 28)
+    static let floAddGreen = Color(hex: "71A697")       // Add (+) and play buttons (Figma)
     static let floDeepTeal = Color(hex: "365C62")       // Taglines, button icons (Figma)
     static let floSageX = Color(hex: "6FA090")          // Thin close X, play button
-    static let floStone = Color(hex: "EAECE6")          // Pause tab highlight, modal header strip
+    static let floStone = Color(hex: "F1F3EF")          // Pause tab highlight, modal header strip
     static let floHairline = Color(hex: "EFEFEF")       // Hairline dividers (Figma)
     static let floRule = Color(hex: "707070")           // Heavier rule under tab rows
     static let floFeelingSelected = Color(hex: "C9D8D1") // Selected feeling in the journal
@@ -86,6 +88,8 @@ extension Color {
 extension Notification.Name {
     /// Switch to the Calendar tab (the FLO wordmark on any screen).
     static let floShowCalendar = Notification.Name("floShowCalendar")
+    /// The + on the Pause tab: play a random meditation.
+    static let floPauseShuffle = Notification.Name("floPauseShuffle")
     /// Scroll the Calendar back to today (its header icon, or re-tapping the
     /// Calendar tab while it's showing).
     static let floCalendarToToday = Notification.Name("floCalendarToToday")
@@ -237,7 +241,12 @@ struct FloShadow {
     static let deep = none
     /// The one exception to flat: Pause cards keep their soft float
     /// (Brittany's review, Nov 25).
-    static let card = Shadow(color: .black.opacity(0.20), radius: 17, x: 0, y: 22)
+    static let card = Shadow(color: .black.opacity(0.467), radius: 7, x: 9, y: 13)
+    /// Brittany's card shadow (Figma): 9 right, 13 down, blur 7, 16% black.
+    /// Floating cards (log cycle) and the journal search field.
+    static let designCard = Shadow(color: .black.opacity(0.161), radius: 7, x: 9, y: 13)
+    /// Soft lift for small controls (Figma play/add buttons): 3 down, blur 3.
+    static let control = Shadow(color: .black.opacity(0.161), radius: 3, x: 0, y: 3)
 
     struct Shadow {
         let color: Color

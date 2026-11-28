@@ -64,7 +64,7 @@ struct EmotionJournalView: View {
                 hasAppeared = true
             }
         }
-        .sheet(item: $selectedEntry) { entry in
+        .fullScreenCover(item: $selectedEntry) { entry in
             JournalEntryView(entry: entry, journalManager: journalManager, onDismiss: {
                 selectedEntry = nil
             })
@@ -148,7 +148,7 @@ struct EmotionJournalView: View {
             RoundedRectangle(cornerRadius: FloRadius.xl)
                 .stroke(isSearchFocused ? Color.floSage : Color.clear, lineWidth: 2)
         )
-        .shadow(color: FloShadow.small.color, radius: FloShadow.small.radius, x: 0, y: FloShadow.small.y)
+        .floShadow(FloShadow.designCard)
         .animation(FloAnimation.easeOutQuick, value: searchText.isEmpty)
     }
 
@@ -332,7 +332,7 @@ struct JournalFeedView: View {
                     detailDate = nil
                 }
             }
-            .sheet(item: Binding(
+            .fullScreenCover(item: Binding(
                 get: { newEntryDate.map { JournalDayAnchor(date: $0) } },
                 set: { newEntryDate = $0?.date }
             )) { anchor in
@@ -685,7 +685,7 @@ struct JournalDaySheet: View {
                 }
             }
         }
-        .sheet(item: $selectedEntry) { entry in
+        .fullScreenCover(item: $selectedEntry) { entry in
             JournalEntryView(entry: entry, journalManager: journalManager, onDismiss: {
                 selectedEntry = nil
             })
@@ -797,7 +797,8 @@ struct JournalBaseView: View {
     private var userName: String { CycleManager.shared.userName }
 
     private var filteredEntries: [JournalEntry] {
-        let query = searchText.lowercased()
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !query.isEmpty else { return journalManager.entries }
         return journalManager.entries.filter {
             $0.note.lowercased().contains(query) ||
             $0.emotion.rawValue.lowercased().contains(query) ||
@@ -822,15 +823,18 @@ struct JournalBaseView: View {
                     .padding(.top, FloSpacing.lg)
                     .padding(.bottom, FloSpacing.md)
 
-                if searchText.isEmpty {
+                if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     JournalFeedView()
                 } else {
                     searchResultsList
                 }
             }
         }
-        .dismissKeyboardOnTap()
-        .sheet(item: $selectedEntry) { entry in
+        // No whole-screen tap-to-dismiss here: it competed with the search
+        // field's own tap, so the field often wouldn't take focus. Scrolling
+        // and the Search key dismiss the keyboard instead.
+        .scrollDismissesKeyboard(.immediately)
+        .fullScreenCover(item: $selectedEntry) { entry in
             JournalEntryView(entry: entry, journalManager: journalManager, onDismiss: {
                 selectedEntry = nil
             })
@@ -876,7 +880,7 @@ struct JournalBaseView: View {
             RoundedRectangle(cornerRadius: FloRadius.xl)
                 .stroke(isSearchFocused ? Color.floSage : Color.clear, lineWidth: 2)
         )
-        .shadow(color: FloShadow.small.color, radius: FloShadow.small.radius, x: 0, y: FloShadow.small.y)
+        .floShadow(FloShadow.designCard)
         .animation(FloAnimation.easeOutQuick, value: searchText.isEmpty)
     }
 

@@ -171,7 +171,9 @@ struct SegmentedCapsTabs<Option: Hashable>: View {
     let options: [Option]
     @Binding var selection: Option
     let title: (Option) -> String
-    var highlight: Color = .floPhaseTab
+    /// Profile/Settings treatment for every tab row (Brittany, Nov 28):
+    /// a soft mint rounded rectangle.
+    var highlight: Color = Color.floMint.opacity(0.5)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -207,7 +209,7 @@ struct SegmentedCapsTabs<Option: Hashable>: View {
                 .foregroundStyle(Color.black)
                 .frame(width: 96, height: 25)
                 .background(
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    RoundedRectangle(cornerRadius: FloRadius.sm, style: .continuous)
                         .fill(isSelected ? highlight : Color.clear)
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -263,7 +265,7 @@ struct RoundCloseButton: View {
                 .foregroundStyle(Color.black)
                 .frame(width: 36, height: 36)
                 .background(Circle().fill(Color.white))
-                .overlay(Circle().strokeBorder(Color.floInk, lineWidth: 1.5))
+                .overlay(Circle().strokeBorder(Color.floButtonEdge, lineWidth: 1))
         }
         .buttonStyle(.floPressed)
         .floHitTarget()
@@ -288,7 +290,7 @@ struct FloButtonShape: ViewModifier {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.floInk, lineWidth: 1)
+                    .strokeBorder(Color.floButtonEdge, lineWidth: 1)
             )
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -301,6 +303,38 @@ struct FloButtonShape: ViewModifier {
 extension View {
     func floButtonShape(fill: Color = .floButtonFill) -> some View {
         modifier(FloButtonShape(fill: fill))
+    }
+}
+
+// MARK: - Button row
+
+/// Lays buttons side by side across the full width, each as wide as its own
+/// label needs plus an equal share of what's left, so "CLEAR ENTRY" gets
+/// more room than "SHARE" and the group always spans the page.
+struct FloButtonRow: Layout {
+    var spacing: CGFloat = FloSpacing.md
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ideals = subviews.map { $0.sizeThatFits(.unspecified) }
+        let gaps = spacing * CGFloat(max(0, subviews.count - 1))
+        let width = proposal.width ?? (ideals.map(\.width).reduce(0, +) + gaps)
+        return CGSize(width: width, height: ideals.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let ideals = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let gaps = spacing * CGFloat(max(0, subviews.count - 1))
+        let extra = max(0, bounds.width - gaps - ideals.reduce(0, +)) / CGFloat(max(1, subviews.count))
+        var x = bounds.minX
+        for (index, subview) in subviews.enumerated() {
+            let width = ideals[index] + extra
+            subview.place(
+                at: CGPoint(x: x, y: bounds.midY),
+                anchor: .leading,
+                proposal: ProposedViewSize(width: width, height: bounds.height)
+            )
+            x += width + spacing
+        }
     }
 }
 
@@ -476,6 +510,7 @@ struct FloIcon: View {
         "square.and.pencil": "edit",
         "sun.max.fill": "sun",
         "trash": "trash-2",
+        "shuffle": "shuffle",
         "waveform": "activity",
         "wifi.exclamationmark": "wifi-off",
         "xmark": "x",

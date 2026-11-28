@@ -64,8 +64,7 @@ struct SingleDayView: View {
             SegmentedCapsTabs(
                 options: PhaseContentTab.allCases,
                 selection: $selectedTab,
-                title: { $0.rawValue },
-                highlight: .floPhaseTab
+                title: { $0.rawValue }
             )
 
             carousel

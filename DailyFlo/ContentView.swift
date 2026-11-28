@@ -14,6 +14,7 @@ struct ContentView: View {
     /// The center + logs a period (Brittany's review, Nov 25). Journal
     /// entries start from a calendar date instead.
     @State private var showLogCycle = false
+    @State private var showNewEntry = false
 
     // Single Pro gate for the whole app. Entitlement is checked once, here at
     // the top level, right after onboarding/sign-in land the user on the tabs —
@@ -63,8 +64,13 @@ struct ContentView: View {
                 // 88 + bottomInset, so the charcoal fills through the
                 // home-indicator region while the icons/capsule sit in the
                 // 88pt band above it.
-                FloTabBar(selectedTab: $selectedTab, bottomInset: bottomInset) {
-                    showLogCycle = true
+                FloTabBar(selectedTab: $selectedTab, bottomInset: bottomInset, plusIcon: selectedTab == 3 ? "shuffle" : "plus") {
+                    // The + does what fits the tab (Brittany, Nov 28).
+                    switch selectedTab {
+                    case 0, 1: showNewEntry = true          // Calendar, Journal: today's entry
+                    case 3: NotificationCenter.default.post(name: .floPauseShuffle, object: nil)
+                    default: showLogCycle = true            // Profile: log a period
+                    }
                 }
             }
             // The Pro gate is presented here, on the ZStack — a DIFFERENT anchor
@@ -81,6 +87,13 @@ struct ContentView: View {
         }
         .ignoresSafeArea(.container, edges: .bottom)
         .logCycleModal(isPresented: $showLogCycle, date: Date())
+        .fullScreenCover(isPresented: $showNewEntry) {
+            JournalEntryView(
+                date: Date(),
+                journalManager: JournalManager.shared,
+                onDismiss: { showNewEntry = false }
+            )
+        }
         .task {
             await evaluateProGate()
         }
@@ -213,6 +226,8 @@ struct FloTabBar: View {
     /// background is extended by this inset so the Shape reaches the physical
     /// screen edge instead of stopping above the home indicator.
     var bottomInset: CGFloat = 0
+    /// "plus" everywhere except Pause, where it's "shuffle".
+    var plusIcon: String = "plus"
     let onPlus: () -> Void
 
     // Reference measurements (points), bar-top relative. The charcoal bar is
@@ -340,16 +355,15 @@ struct FloTabBar: View {
         } label: {
             ZStack {
                 Circle()
-                    .fill(Color.floSage)
+                    .fill(Color.floAddGreen)
                     .frame(width: plusDiameter, height: plusDiameter)
-                FloIcon("plus", size: 23)
+                FloIcon(plusIcon, size: 23)
                     .font(.system(size: iconSize, weight: .semibold))
                     .foregroundColor(.white)
             }
             .scaleEffect(plusScale)
         }
-        .accessibilityLabel("Log period")
-        .accessibilityHint("Logs a journal entry for today")
+        .accessibilityLabel(plusIcon == "shuffle" ? "Shuffle" : "Add")
     }
 }
 
