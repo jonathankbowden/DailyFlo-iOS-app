@@ -161,7 +161,11 @@ struct CalendarView: View {
         return VStack(spacing: 0) {
             // A line between months. Every month draws it, so month blocks
             // stay equal height (scrollPosition depends on that).
+            // Full-bleed line between months with 24pt above and below
+            // (Brittany's review, Nov 28).
             FloHairline()
+                .padding(.horizontal, -Layout.screenMargin)
+                .padding(.vertical, 24)
                 .opacity(monthOffset == monthOffsets.first ? 0 : 1)
 
             monthLabelRow(monthAbbrev, firstDayColumn: firstWeekday)
