@@ -103,6 +103,22 @@ struct PartnerRelationship: Identifiable, Equatable {
     var sharesCurrentPhase: Bool {
         permissions[PartnerManager.currentPhasePermissionKey] ?? false
     }
+
+    /// A copy with `changes` merged into its permissions, the way the
+    /// `update_partner_permissions` RPC merges them on the server.
+    func with(permissions changes: [String: Bool]) -> PartnerRelationship {
+        PartnerRelationship(
+            id: id,
+            trackerUserId: trackerUserId,
+            supporterUserId: supporterUserId,
+            trackerDisplayName: trackerDisplayName,
+            supporterDisplayName: supporterDisplayName,
+            relationshipType: relationshipType,
+            status: status,
+            permissions: permissions.merging(changes) { $1 },
+            acceptedAt: acceptedAt
+        )
+    }
 }
 
 /// What the supporter home renders: who they support and, when permitted,
@@ -186,7 +202,36 @@ final class PartnerManager {
         "notify_on_journal_entry": false
     ]
 
-    private init() {}
+    private init() {
+        #if DEBUG
+        if Self.isDemoPartner {
+            // CI screenshots (`--demo-partner`): a connected partner, seen by
+            // the person sharing their cycle. Never compiled into Release.
+            activeRelationship = PartnerRelationship(
+                id: UUID(),
+                trackerUserId: Self.demoTrackerId,
+                supporterUserId: UUID(),
+                trackerDisplayName: "",
+                supporterDisplayName: "Jonathan Bowden",
+                relationshipType: "partner",
+                status: "active",
+                permissions: Self.defaultPermissions.merging([
+                    PartnerEmailOption.menstrual.key: true,
+                    PartnerEmailOption.follicular.key: false,
+                    PartnerEmailOption.ovulation.key: false,
+                    PartnerEmailOption.luteal.key: true,
+                    PartnerEmailOption.relationshipTips.key: true,
+                ]) { $1 },
+                acceptedAt: Calendar.current.date(byAdding: .day, value: -12, to: Date())
+            )
+        }
+        #endif
+    }
+
+    #if DEBUG
+    static var isDemoPartner: Bool { ScreenshotArgs.has("--demo-partner") }
+    static let demoTrackerId = UUID()
+    #endif
 
     // MARK: - Reads
 
@@ -195,6 +240,9 @@ final class PartnerManager {
     /// Signed-out users simply see `nil` for both.
     @MainActor
     func refresh() async {
+        #if DEBUG
+        if Self.isDemoPartner { return }
+        #endif
         guard let userId = currentUserId() else {
             activeRelationship = nil
             pendingInvitation = nil
@@ -347,32 +395,49 @@ final class PartnerManager {
         }
     }
 
-    /// Tracker turns phase sharing on or off. The server merges the key into
-    /// the stored JSON and the relationship is re-read so the card and the
-    /// supporter's next refresh agree.
+    /// Turns the "Share my current phase" switch on or off.
     @MainActor
     func setSharesCurrentPhase(_ enabled: Bool, for relationship: PartnerRelationship) async throws {
-        guard currentUserId() != nil else { throw PartnerError.notSignedIn }
+        try await setPermissions([Self.currentPhasePermissionKey: enabled], for: relationship)
+    }
+
+    /// Saves permission changes (sharing switches and the `notify_*` email
+    /// choices) for a relationship the signed-in user shares their cycle in.
+    /// The screen updates at once; on failure it goes back and this throws.
+    @MainActor
+    func setPermissions(_ changes: [String: Bool], for relationship: PartnerRelationship) async throws {
+        let previous = activeRelationship
+        if activeRelationship?.id == relationship.id {
+            activeRelationship = activeRelationship?.with(permissions: changes)
+        }
+
+        #if DEBUG
+        if Self.isDemoPartner { return }
+        #endif
+
+        guard currentUserId() != nil else {
+            activeRelationship = previous
+            throw PartnerError.notSignedIn
+        }
 
         isLoading = true
         defer { isLoading = false }
 
         do {
-            let params = UpdatePermissionsParams(
-                relationshipId: relationship.id,
-                permissions: [Self.currentPhasePermissionKey: enabled]
-            )
+            let params = UpdatePermissionsParams(relationshipId: relationship.id, permissions: changes)
             _ = try await SupabaseClient.shared
                 .rpc(updatePermissionsFunction, params: params)
                 .execute()
             #if DEBUG
-            print("[PartnerManager] permissions update OK — \(Self.currentPhasePermissionKey)=\(enabled)")
+            print("[PartnerManager] permissions update OK — \(changes)")
             #endif
         } catch let error as PostgrestError {
+            activeRelationship = previous
             logRemoteError(operation: "permissions update", error: error)
             if let mapped = PartnerError(rpcMessage: error.message) { throw mapped }
             throw error
         } catch {
+            activeRelationship = previous
             logRemoteError(operation: "permissions update", error: error)
             throw error
         }

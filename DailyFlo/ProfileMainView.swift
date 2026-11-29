@@ -15,6 +15,8 @@ struct ProfileMainView: View {
         : ScreenshotArgs.has("--sync") ? .sync : .cycle
     @State private var hasAppeared = false
     @State private var showConnect = false
+    /// The connected partner (if any) decides what SYNC shows.
+    @State private var partnerManager = PartnerManager.shared
     @State private var showAccountSettings = false
     @State private var showSignOutConfirm = false
     #if DEBUG
@@ -122,6 +124,7 @@ struct ProfileMainView: View {
                 hasAppeared = true
             }
         }
+        .task { await partnerManager.refresh() }
         // The center button on this tab (add a partner) opens SYNC.
         .onReceive(NotificationCenter.default.publisher(for: .floProfileShowSync)) { _ in
             withAnimation(FloAnimation.springSnappy) { selectedTab = .sync }
@@ -435,7 +438,36 @@ struct ProfileMainView: View {
     }
 
     // MARK: - Sync Tab Content
+    /// Who is looking at SYNC: the signed-in user (the demo tracker in Debug
+    /// screenshot runs).
+    private var syncViewerId: UUID? {
+        #if DEBUG
+        if PartnerManager.isDemoPartner { return PartnerManager.demoTrackerId }
+        #endif
+        return SupabaseClient.shared.auth.currentSession?.user.id
+    }
+
+    /// Connected: the partner's card and the email choices. Otherwise the
+    /// invite card.
+    @ViewBuilder
     private var syncTabContent: some View {
+        if let relationship = partnerManager.activeRelationship {
+            let name = relationship.partnerDisplayName(viewedBy: syncViewerId)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            PartnerSyncView(
+                relationship: relationship,
+                isTracker: relationship.isTracker(syncViewerId),
+                partnerName: name.isEmpty ? "Your partner" : name
+            )
+            .padding(.horizontal, FloSpacing.lg)
+            .padding(.top, FloSpacing.lg)
+            .fadeIn(delay: hasAppeared ? 0 : 0.2)
+        } else {
+            notConnectedSyncContent
+        }
+    }
+
+    private var notConnectedSyncContent: some View {
         VStack(spacing: FloSpacing.lg) {
             // Connect CTA
             VStack(spacing: FloSpacing.md) {
@@ -487,7 +519,9 @@ struct ProfileMainView: View {
             .fadeIn(delay: hasAppeared ? 0 : 0.3)
         }
         .padding(.top, FloSpacing.lg)
-        .fullScreenCover(isPresented: $showConnect) {
+        .fullScreenCover(isPresented: $showConnect, onDismiss: {
+            Task { await partnerManager.refresh() }
+        }) {
             ConnectMainView()
         }
     }

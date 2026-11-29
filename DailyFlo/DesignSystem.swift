@@ -51,6 +51,8 @@ extension Color {
     static let floHairline = Color(hex: "EFEFEF")       // Hairline dividers (Figma)
     static let floRule = Color(hex: "707070")           // Heavier rule under tab rows
     static let floFeelingSelected = Color(hex: "C9D8D1") // Selected feeling in the journal
+    static let floOptionSelected = Color(hex: "E4ECD0") // Chosen option card, Profile → Sync (Figma)
+    static let floOptionRule = Color(hex: "4A6670")     // Rule line on a chosen option card (Figma)
     static let floPhaseTab = Color(hex: "ADD1B7")       // Selected MIND/BODY/SOUL tab
 
     // Semantic colors
