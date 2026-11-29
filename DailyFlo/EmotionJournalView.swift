@@ -144,11 +144,12 @@ struct EmotionJournalView: View {
         .padding(.vertical, FloSpacing.md)
         .background(Color.white)
         .cornerRadius(FloRadius.xl)
+        // Thin outline, no shadow (Jonathan, Nov 28). The outline turns sage
+        // while the field is in use.
         .overlay(
             RoundedRectangle(cornerRadius: FloRadius.xl)
-                .stroke(isSearchFocused ? Color.floSage : Color.clear, lineWidth: 2)
+                .strokeBorder(isSearchFocused ? Color.floSage : Color.floButtonEdge, lineWidth: 1)
         )
-        .floShadow(FloShadow.designCard)
         .animation(FloAnimation.easeOutQuick, value: searchText.isEmpty)
     }
 
@@ -770,56 +771,42 @@ struct JournalDaySheet: View {
         .padding(.vertical, 12)
     }
 
-    /// Where the photo sits in a row. Two options for the founders to choose
-    /// between (Nov 28, 2026): left is the default, and Debug builds show the
-    /// other with the `--day-photo=right` launch argument.
-    enum PhotoSide { case leading, trailing }
-
-    static var photoSide: PhotoSide {
-        ScreenshotArgs.has("--day-photo=right") ? .trailing : .leading
-    }
-
-    private static let photoSize = CGSize(width: 104, height: 124)
-
-    /// Photo beside the text (the entry's own photo, else its feeling's, as
-    /// on the entry screen): time mark, feeling, symptoms and the start of
-    /// the text.
+    /// Photo preview on top (the entry's own photo, else its feeling's photo,
+    /// as on the entry screen), then time mark, feeling, symptoms and the
+    /// start of the text. The founders looked at photo-left and photo-right
+    /// rows on Nov 28, 2026 and kept this one.
     private func entryRow(_ entry: JournalEntry) -> some View {
-        HStack(alignment: .top, spacing: FloSpacing.md) {
-            if Self.photoSide == .leading {
-                photoPreview(entry)
-            }
+        VStack(alignment: .leading, spacing: 14) {
+            photoPreview(entry)
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text(entry.formattedTime)
-                    .font(.floInter(12, bold: true))
-                    .foregroundStyle(Color.black)
-
-                Text(entry.emotion.rawValue)
-                    .font(.floSerif(size: 26))
-                    .foregroundStyle(Color.black)
-
-                if let symptoms = entry.symptoms, !symptoms.isEmpty {
-                    Text(symptoms.joined(separator: "  ·  "))
-                        .font(.floInter(13))
-                        .foregroundStyle(Color.floInk)
-                        .lineLimit(2)
-                }
-
-                if !entry.note.isEmpty {
-                    Text(entry.note)
-                        .font(.floReading(16))
+            HStack(alignment: .top, spacing: FloSpacing.md) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(entry.formattedTime)
+                        .font(.floInter(12, bold: true))
                         .foregroundStyle(Color.black)
-                        .lineLimit(3)
-                        .lineSpacing(4)
-                        .padding(.top, 2)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
 
-            if Self.photoSide == .trailing {
-                photoPreview(entry)
-            } else {
+                    Text(entry.emotion.rawValue)
+                        .font(.floSerif(size: 26))
+                        .foregroundStyle(Color.black)
+
+                    if let symptoms = entry.symptoms, !symptoms.isEmpty {
+                        Text(symptoms.joined(separator: "  ·  "))
+                            .font(.floInter(13))
+                            .foregroundStyle(Color.floInk)
+                    }
+
+                    if !entry.note.isEmpty {
+                        Text(entry.note)
+                            .font(.floReading(16))
+                            .foregroundStyle(Color.black)
+                            .lineLimit(3)
+                            .lineSpacing(4)
+                            .padding(.top, 2)
+                    }
+                }
+
+                Spacer(minLength: 0)
+
                 FloIcon("chevron.right", size: 16)
                     .foregroundStyle(Color.floInk)
                     .padding(.top, 2)
@@ -831,9 +818,10 @@ struct JournalDaySheet: View {
     }
 
     private func photoPreview(_ entry: JournalEntry) -> some View {
-        // scaledToFill overflows its frame; pin it to a fixed box and clip.
+        // scaledToFill overflows its frame; pin it to a fixed band and clip.
         Color.clear
-            .frame(width: Self.photoSize.width, height: Self.photoSize.height)
+            .frame(height: 150)
+            .frame(maxWidth: .infinity)
             .overlay {
                 if let image = JournalPhotoStore.image(forStoredPath: entry.userPhotoURL) {
                     Image(uiImage: image).resizable().scaledToFill()
@@ -948,11 +936,12 @@ struct JournalBaseView: View {
         .padding(.vertical, FloSpacing.md)
         .background(Color.white)
         .cornerRadius(FloRadius.xl)
+        // Thin outline, no shadow (Jonathan, Nov 28). The outline turns sage
+        // while the field is in use.
         .overlay(
             RoundedRectangle(cornerRadius: FloRadius.xl)
-                .stroke(isSearchFocused ? Color.floSage : Color.clear, lineWidth: 2)
+                .strokeBorder(isSearchFocused ? Color.floSage : Color.floButtonEdge, lineWidth: 1)
         )
-        .floShadow(FloShadow.designCard)
         .animation(FloAnimation.easeOutQuick, value: searchText.isEmpty)
     }
 

@@ -16,6 +16,15 @@ enum SymptomCatalog {
     }
 
     static let sections: [Section] = [
+        Section(title: "Head & body", symptoms: [
+            "Headache",
+            "Migraine",
+            "Dizziness",
+            "Back ache",
+            "Joint pain",
+            "Muscle aches",
+            "Swelling",
+        ]),
         Section(title: "Cycle & pelvic", symptoms: [
             "Cramps",
             "Spotting",
@@ -26,15 +35,6 @@ enum SymptomCatalog {
             "Vaginal dryness",
             "Vaginal discharge",
             "Frequent urination",
-        ]),
-        Section(title: "Head & body", symptoms: [
-            "Headache",
-            "Migraine",
-            "Dizziness",
-            "Back ache",
-            "Joint pain",
-            "Muscle aches",
-            "Swelling",
         ]),
         Section(title: "Skin & hair", symptoms: [
             "Acne",
