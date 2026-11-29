@@ -24,6 +24,8 @@ enum SymptomCatalog {
             "Acne",
             "Nausea",
             "Spotting",
+            "Hot flashes",
+            "Elevated basal temp",
         ]),
         Section(title: "Energy & rest", symptoms: [
             "Tired",
