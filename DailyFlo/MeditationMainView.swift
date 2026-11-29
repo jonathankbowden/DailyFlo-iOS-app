@@ -75,6 +75,15 @@ struct MeditationMainView: View {
     /// instance so they can't drift.
     @State private var playerRequest: PlayerRequest?
     @State private var hasAppeared = false
+    /// Shuffle: the themes still to come in the current round at each length
+    /// (by title, because session ids change on every catalog load).
+    @State private var shuffleBags: [MeditationDuration: [String]] = [:]
+    /// The theme the shuffle button opened last, so a new round never starts
+    /// with the one that just played.
+    @State private var lastShuffledTitle: String?
+    #if DEBUG
+    @State private var didRunShuffleCheck = false
+    #endif
 
     // MARK: - Carousel geometry (Summer-2026-Build Figma node 3:4144, 414pt frame)
     //
@@ -208,10 +217,12 @@ struct MeditationMainView: View {
                 .ignoresSafeArea(.container, edges: .bottom)
             }
         }
-        // The + on this tab is a shuffle: play a random meditation at the
-        // selected length (Brittany, Nov 28).
+        // The center button on this tab is a shuffle: each tap opens the
+        // next meditation at the selected length (5, 10 or 60 minutes),
+        // working through all of them in a mixed order before any repeats
+        // (Jonathan, Nov 28).
         .onReceive(NotificationCenter.default.publisher(for: .floPauseShuffle)) { _ in
-            guard let session = sessions.randomElement() else { return }
+            guard let session = nextShuffledSession() else { return }
             FloHaptics.medium()
             playerRequest = PlayerRequest(session: session, duration: selectedDuration)
         }
@@ -231,7 +242,43 @@ struct MeditationMainView: View {
             // shows up without a rebuild. Offline, this returns the disk cache
             // (or the bundled fallback) — Pause always has a catalog.
             Task { await refreshCatalog() }
+            #if DEBUG
+            // CI check (`--shuffle-twice`): shuffle, close, shuffle, close, so
+            // the screenshot shows the tab bar after two shuffles.
+            if ScreenshotArgs.has("--shuffle-twice"), !didRunShuffleCheck {
+                didRunShuffleCheck = true
+                Task { @MainActor in
+                    for _ in 0..<2 {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        NotificationCenter.default.post(name: .floPauseShuffle, object: nil)
+                        try? await Task.sleep(for: .seconds(1.5))
+                        playerRequest = nil
+                    }
+                }
+            }
+            #endif
         }
+    }
+
+    /// The next meditation for the shuffle button at the selected length.
+    /// Every theme comes up once, in a mixed order, before any repeats, and
+    /// the same one never plays twice in a row.
+    private func nextShuffledSession() -> MeditationSession? {
+        guard !sessions.isEmpty else { return nil }
+        // Drop anything the catalog no longer has.
+        var bag = (shuffleBags[selectedDuration] ?? []).filter { title in
+            sessions.contains { $0.title == title }
+        }
+        if bag.isEmpty {
+            bag = sessions.map(\.title).shuffled()
+            if bag.count > 1, bag.first == lastShuffledTitle {
+                bag.swapAt(0, bag.count - 1)
+            }
+        }
+        let title = bag.removeFirst()
+        shuffleBags[selectedDuration] = bag
+        lastShuffledTitle = title
+        return sessions.first { $0.title == title }
     }
 
     /// Loads the live catalog and applies it, preserving current favorites.
