@@ -25,6 +25,9 @@ struct JournalEntryView: View {
 
     /// Whether the sheet opened on an already-posted entry.
     private let openedPosted: Bool
+    /// An older entry's feeling that is no longer offered (Glad, Sad, Hurt,
+    /// Lonely). It stays in the row for that entry so its feeling still shows.
+    private let legacyFeeling: CoreEmotion?
 
     /// The entry as last written; nil until a new entry first saves.
     @State private var currentEntry: JournalEntry?
@@ -69,6 +72,7 @@ struct JournalEntryView: View {
         // entry, this always composes a new one for `date` (default today).
         let resolvedEntry = entry
         openedPosted = resolvedEntry != nil
+        legacyFeeling = resolvedEntry.flatMap { $0.emotion.isLegacy ? $0.emotion : nil }
         _currentEntry = State(initialValue: resolvedEntry)
 
         if let resolvedEntry {
@@ -253,14 +257,14 @@ struct JournalEntryView: View {
 
     // MARK: - Feeling row
 
-    /// All eight feelings in a snapping horizontal row. It starts inset 30pt
+    /// The nine feelings in a snapping horizontal row. It starts inset 30pt
     /// and the third button runs off the right edge as the swipe hint. A
     /// posted entry scrolls its feeling into view on open.
     private var feelingRow: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 HStack(spacing: FloSpacing.md) {
-                    ForEach(CoreEmotion.allCases, id: \.self) { emotion in
+                    ForEach(CoreEmotion.selectable + (legacyFeeling.map { [$0] } ?? []), id: \.self) { emotion in
                         feelingButton(emotion)
                             .id(emotion)
                     }
@@ -365,7 +369,7 @@ struct JournalEntryView: View {
                     .frame(height: 232)
                     .frame(maxWidth: .infinity)
                     .overlay {
-                        Image((selectedEmotion ?? .ashamed).photoName)
+                        Image((selectedEmotion ?? .shame).photoName)
                             .resizable()
                             .scaledToFill()
                             .allowsHitTesting(false)

@@ -61,7 +61,8 @@ struct SymptomPickerSheet: View {
             .scrollIndicators(.hidden)
         }
         .background(Color.floBackground.ignoresSafeArea())
-        .presentationDetents([.medium, .large])
+        // The list is long (eight groups), so it opens full height.
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 

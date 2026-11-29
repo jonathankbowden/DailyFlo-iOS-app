@@ -77,7 +77,7 @@ private struct JournalFeedMixPreview: View {
         JournalManager.shared.entries = [
             JournalEntry(
                 date: day(-1),
-                emotion: .glad,
+                emotion: .joy,
                 intensity: 4,
                 note: "A grounded morning\nWoke up to soft light and felt held.",
                 cyclePhase: .ovulation,
@@ -85,14 +85,14 @@ private struct JournalFeedMixPreview: View {
             ),
             JournalEntry(
                 date: day(-2),
-                emotion: .sad,
+                emotion: .grief,
                 intensity: 3,
                 note: "Missing my family\nA quiet evening. Called mom — that helped.",
                 cyclePhase: .ovulation
             ),
             JournalEntry(
                 date: day(-4),
-                emotion: .lonely,
+                emotion: .hope,
                 intensity: 2,
                 note: "Long walk alone\nThe trail was empty in a good way.",
                 cyclePhase: .luteal,
@@ -100,7 +100,7 @@ private struct JournalFeedMixPreview: View {
             ),
             JournalEntry(
                 date: day(-5),
-                emotion: .hurt,
+                emotion: .gratitude,
                 intensity: 3,
                 note: "Tender today\nSomething a friend said landed harder than expected.",
                 cyclePhase: .luteal
@@ -124,7 +124,7 @@ private struct JournalPhotoCardPreview: View {
         JournalManager.shared.entries = [
             JournalEntry(
                 date: today,
-                emotion: .glad,
+                emotion: .joy,
                 intensity: 4,
                 note: "A grounded morning\nWoke up to soft light and felt held.",
                 cyclePhase: .ovulation,
@@ -132,14 +132,14 @@ private struct JournalPhotoCardPreview: View {
             ),
             JournalEntry(
                 date: calendar.date(byAdding: .day, value: -1, to: today) ?? today,
-                emotion: .sad,
+                emotion: .grief,
                 intensity: 3,
                 note: "Missing my family\nA quiet evening. Called mom — that helped.",
                 cyclePhase: .ovulation
             ),
             JournalEntry(
                 date: calendar.date(byAdding: .day, value: -2, to: today) ?? today,
-                emotion: .hurt,
+                emotion: .gratitude,
                 intensity: 3,
                 note: "Tender today\nSomething a friend said landed harder than expected.",
                 cyclePhase: .luteal

@@ -190,11 +190,11 @@ class JournalManager {
             cal.date(bySettingHour: h, minute: m, second: 0, of: Date()) ?? Date()
         }
         entries.insert(contentsOf: [
-            JournalEntry(date: at(10, 4), emotion: .glad, intensity: 3,
+            JournalEntry(date: at(10, 4), emotion: .joy, intensity: 3,
                          note: "Walk with Mom\nSun was out and we walked the long loop. Felt lighter after.",
                          cyclePhase: CycleManager.shared.phase(for: at(10, 4)),
                          symptoms: ["Energized"]),
-            JournalEntry(date: at(8, 8), emotion: .sad, intensity: 3,
+            JournalEntry(date: at(8, 8), emotion: .grief, intensity: 3,
                          note: "Slow morning\nWoke up tired and a little heavy. Coffee and quiet first.",
                          cyclePhase: CycleManager.shared.phase(for: at(8, 8)),
                          symptoms: ["Cramps", "Tired"]),
