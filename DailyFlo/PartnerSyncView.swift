@@ -197,12 +197,15 @@ struct PartnerSyncView: View {
                     .padding(.bottom, 24)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isOn ? Color.floOptionSelected : Color.white, in: shape)
+            .background {
+                shape
+                    .fill(isOn ? Color.floOptionSelected : Color.white)
+                    .floShadow(FloShadow.designCard)
+            }
             .contentShape(shape)
         }
         .buttonStyle(.plain)
         .disabled(!isTracker)
-        .floShadow(FloShadow.designCard)
         .animation(FloAnimation.springSnappy, value: isOn)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isOn ? [.isSelected] : [])

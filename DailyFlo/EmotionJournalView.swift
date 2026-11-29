@@ -714,6 +714,8 @@ struct JournalDaySheet: View {
                             .buttonStyle(.plain)
                             FloRuleLine()
                         }
+
+                        daySummary
                     }
                 }
             }
@@ -831,6 +833,30 @@ struct JournalDaySheet: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             .accessibilityHidden(true)
+    }
+
+    /// A short reflection on the day, under its entries (see `DaySummary`).
+    private var daySummary: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("YOUR DAY")
+                .font(.floInter(12, bold: true))
+                .foregroundStyle(Color.black)
+
+            Text(DaySummary.paragraph(for: entries, phase: CycleManager.shared.phase(for: date)))
+                .font(.floReading(16))
+                .foregroundStyle(Color.black)
+                .lineSpacing(6)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("Gentle encouragement, not medical advice.")
+                .font(.floInter(11))
+                .foregroundStyle(Color.floInk)
+        }
+        .padding(FloSpacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.floOptionSelected, in: RoundedRectangle(cornerRadius: FloRadius.lg, style: .continuous))
+        .padding(.horizontal, 30)
+        .padding(.vertical, 24)
     }
 
     private var longDay: String {

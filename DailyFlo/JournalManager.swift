@@ -204,7 +204,7 @@ class JournalManager {
             JournalEntry(date: at(8, 8), emotion: .grief, intensity: 3,
                          note: "Slow morning\nWoke up tired and a little heavy. Coffee and quiet first.",
                          cyclePhase: CycleManager.shared.phase(for: at(8, 8)),
-                         symptoms: ["Cramps", "Tired"]),
+                         symptoms: ["Cramps", "Tired", "Headache"]),
             JournalEntry(date: at(7, 15), emotion: .gratitude, intensity: 3,
                          note: "Thankful\nQuiet house and a warm cup before everyone was up.",
                          cyclePhase: CycleManager.shared.phase(for: at(7, 15))),
