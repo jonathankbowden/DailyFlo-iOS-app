@@ -706,51 +706,65 @@ struct JournalDaySheet: View {
         .padding(.vertical, 12)
     }
 
-    /// Time mark, feeling, symptoms and the start of the text; photo at right.
+    /// Photo preview on top (the entry's own photo, else its feeling's photo,
+    /// as on the entry screen), then time mark, feeling, symptoms and the
+    /// start of the text.
     private func entryRow(_ entry: JournalEntry) -> some View {
-        HStack(alignment: .top, spacing: FloSpacing.md) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(entry.formattedTime)
-                    .font(.floInter(12, bold: true))
-                    .foregroundStyle(Color.black)
+        VStack(alignment: .leading, spacing: 14) {
+            photoPreview(entry)
 
-                Text(entry.emotion.rawValue)
-                    .font(.floSerif(size: 26))
-                    .foregroundStyle(Color.black)
-
-                if let symptoms = entry.symptoms, !symptoms.isEmpty {
-                    Text(symptoms.joined(separator: "  ·  "))
-                        .font(.floInter(13))
-                        .foregroundStyle(Color.floInk)
-                }
-
-                if !entry.note.isEmpty {
-                    Text(entry.note)
-                        .font(.floReading(16))
+            HStack(alignment: .top, spacing: FloSpacing.md) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(entry.formattedTime)
+                        .font(.floInter(12, bold: true))
                         .foregroundStyle(Color.black)
-                        .lineLimit(3)
-                        .lineSpacing(4)
-                        .padding(.top, 2)
+
+                    Text(entry.emotion.rawValue)
+                        .font(.floSerif(size: 26))
+                        .foregroundStyle(Color.black)
+
+                    if let symptoms = entry.symptoms, !symptoms.isEmpty {
+                        Text(symptoms.joined(separator: "  ·  "))
+                            .font(.floInter(13))
+                            .foregroundStyle(Color.floInk)
+                    }
+
+                    if !entry.note.isEmpty {
+                        Text(entry.note)
+                            .font(.floReading(16))
+                            .foregroundStyle(Color.black)
+                            .lineLimit(3)
+                            .lineSpacing(4)
+                            .padding(.top, 2)
+                    }
                 }
+
+                Spacer(minLength: 0)
+
+                FloIcon("chevron.right", size: 16)
+                    .foregroundStyle(Color.floInk)
+                    .padding(.top, 2)
             }
-
-            Spacer(minLength: 0)
-
-            if let image = JournalPhotoStore.image(forStoredPath: entry.userPhotoURL) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 72, height: 72)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            }
-
-            FloIcon("chevron.right", size: 16)
-                .foregroundStyle(Color.floInk)
-                .padding(.top, 2)
         }
         .padding(.horizontal, 30)
         .padding(.vertical, 20)
         .contentShape(Rectangle())
+    }
+
+    private func photoPreview(_ entry: JournalEntry) -> some View {
+        // scaledToFill overflows its frame; pin it to a fixed band and clip.
+        Color.clear
+            .frame(height: 150)
+            .frame(maxWidth: .infinity)
+            .overlay {
+                if let image = JournalPhotoStore.image(forStoredPath: entry.userPhotoURL) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Image(entry.emotion.photoName).resizable().scaledToFill()
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .accessibilityHidden(true)
     }
 
     private var longDay: String {
