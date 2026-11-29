@@ -36,9 +36,15 @@ enum OnboardingPageID {
 }
 
 // MARK: - Main Onboarding View
+//
+// Restyled Nov 28, 2026 to match the rest of the app: white page, the shared
+// back arrow and FLO wordmark, a thin progress line, a left-aligned serif
+// title with an Inter subtitle and hairline, quiet inputs, and one outlined
+// CONTINUE button. Pages change with a button only (no swipe), so the 13+
+// gate and the name check can't be skipped.
 struct OnboardingView: View {
     @Binding var isOnboardingComplete: Bool
-    @State private var currentPage = 0
+    @State private var currentPage = OnboardingView.screenshotPage
     @State private var userName = ""
     @State private var birthDate: Date = Calendar.current.date(byAdding: .year, value: -18, to: Date()) ?? Date()
     @State private var lastPeriodDate = Date()
@@ -46,40 +52,53 @@ struct OnboardingView: View {
     @State private var periodLength = 5
     @State private var isTransitioning = false
     @State private var showValidationError = false
+    /// Which way the last page change went, for the slide direction.
+    @State private var goingForward = true
+
+    /// CI screenshots (`--onboarding-page=N`) open on page N. Always 0 in
+    /// Release.
+    private static var screenshotPage: Int {
+        #if DEBUG
+        for arg in ProcessInfo.processInfo.arguments where arg.hasPrefix("--onboarding-page=") {
+            return Int(arg.dropFirst("--onboarding-page=".count)) ?? 0
+        }
+        #endif
+        return 0
+    }
 
     private let pages: [OnboardingPage] = [
         OnboardingPage(
             id: OnboardingPageID.welcome,
-            title: "Welcome to\nDailyFlo",
-            subtitle: "Your personal cycle companion for mind, body, and soul wellness.",
+            title: "Welcome.",
+            subtitle: "A daily rhythm for mind, body and soul, shaped around your cycle.",
             imageName: nil,
             inputType: .none
         ),
         OnboardingPage(
             id: OnboardingPageID.name,
-            title: "What's your name?",
-            subtitle: "We'll personalize your experience.",
+            title: "What should\nwe call you?",
+            subtitle: "Just a first name is perfect.",
             imageName: nil,
-            inputType: .textField(placeholder: "Enter your name", keyboardType: .default)
+            inputType: .textField(placeholder: "Your name", keyboardType: .default)
         ),
         OnboardingPage(
             id: OnboardingPageID.birthDate,
-            title: "When were you\nborn?",
-            subtitle: "DailyFlo is for ages 13 and up.",
+            title: "When were\nyou born?",
+            subtitle: "DailyFLO is for ages 13 and up.",
             imageName: nil,
             inputType: .datePicker
         ),
         OnboardingPage(
             id: OnboardingPageID.lastPeriod,
             title: "When did your\nlast period start?",
-            subtitle: "This helps us calculate your cycle phases.",
+            subtitle: "Your best guess is fine. You can change it later.",
             imageName: nil,
             inputType: .datePicker
         ),
         OnboardingPage(
             id: OnboardingPageID.cycleRhythm,
-            title: "What's your\ncycle rhythm?",
-            subtitle: "Your typical cycle, first day to first day, and how long your period lasts.",
+            title: "Your cycle\nrhythm.",
+            subtitle: "How long your cycle usually runs, first day to first day, and how long your period lasts.",
             imageName: nil,
             inputType: .cycleRhythm
         )
@@ -91,101 +110,109 @@ struct OnboardingView: View {
         return comps.year ?? 0
     }
 
+    private var isWelcome: Bool { currentPage == OnboardingPageID.welcome }
+    private var isLast: Bool { currentPage == pages.count - 1 }
+
     var body: some View {
-        ZStack {
-            // Background
-            Color.floBackground.ignoresSafeArea()
+        VStack(spacing: 0) {
+            topBar
 
-            VStack(spacing: 0) {
-                // Progress indicator
-                progressIndicator
-                    .padding(.top, FloSpacing.lg)
-                    .padding(.bottom, FloSpacing.md)
-
-                // Page content
-                TabView(selection: $currentPage) {
-                    ForEach(pages) { page in
-                        OnboardingPageView(
-                            page: page,
-                            userName: $userName,
-                            birthDate: $birthDate,
-                            lastPeriodDate: $lastPeriodDate,
-                            cycleLength: $cycleLength,
-                            periodLength: $periodLength,
-                            showValidationError: $showValidationError
-                        )
-                        .tag(page.id)
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .animation(FloAnimation.springGentle, value: currentPage)
-
-                // Navigation buttons
-                navigationButtons
-                    .padding(.bottom, FloSpacing.xxl)
+            ZStack {
+                OnboardingPageView(
+                    page: pages[currentPage],
+                    userName: $userName,
+                    birthDate: $birthDate,
+                    lastPeriodDate: $lastPeriodDate,
+                    cycleLength: $cycleLength,
+                    periodLength: $periodLength,
+                    showValidationError: $showValidationError
+                )
+                .id(currentPage)
+                .transition(.asymmetric(
+                    insertion: .move(edge: goingForward ? .trailing : .leading).combined(with: .opacity),
+                    removal: .move(edge: goingForward ? .leading : .trailing).combined(with: .opacity)
+                ))
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped()
+
+            FloHairline()
+
+            continueButton
+                .padding(.horizontal, 30)
+                .padding(.top, 14)
+                .padding(.bottom, FloSpacing.lg)
         }
+        .background(Color.white.ignoresSafeArea())
         .dismissKeyboardOnTap()
     }
 
-    // MARK: - Progress Indicator
-    private var progressIndicator: some View {
-        HStack(spacing: FloSpacing.xs) {
-            ForEach(0..<pages.count, id: \.self) { index in
-                Capsule()
-                    .fill(index <= currentPage ? Color.floSage : Color.floGray.opacity(0.25))
-                    .frame(width: index == currentPage ? 28 : 8, height: 8)
-                    .animation(FloAnimation.springSnappy, value: currentPage)
+    // MARK: - Top bar: back arrow, step, FLO, progress line
+
+    private var topBar: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: FloSpacing.xs) {
+                if isWelcome {
+                    Color.clear.frame(width: 44, height: 44)
+                } else {
+                    FloBackButton(action: goBack)
+                }
+
+                Spacer()
+
+                if !isWelcome {
+                    Text("STEP \(currentPage) OF \(pages.count - 1)")
+                        .font(.floInter(11, bold: true))
+                        .tracking(0.8)
+                        .foregroundStyle(Color.floInk)
+                        .accessibilityLabel("Step \(currentPage) of \(pages.count - 1)")
+                }
+
+                Spacer()
+
+                Text("FLO")
+                    .font(.floInter(16, bold: true))
+                    .foregroundStyle(Color.black)
+                    .frame(width: 44, alignment: .trailing)
+                    .accessibilityHidden(true)
             }
+            .padding(.leading, FloSpacing.sm)
+            .padding(.trailing, 30)
+            .padding(.top, 6)
+            .padding(.bottom, 10)
+
+            // Thin progress line: grey track, deep-teal fill.
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(Color.floHairline)
+                    Rectangle()
+                        .fill(Color.floDeepTeal)
+                        .frame(width: geo.size.width * progress)
+                }
+            }
+            .frame(height: 2)
+            .opacity(isWelcome ? 0 : 1)
+            .animation(FloAnimation.springGentle, value: currentPage)
+            .accessibilityHidden(true)
         }
-        .padding(.horizontal, FloSpacing.lg)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Step \(currentPage + 1) of \(pages.count)")
     }
 
-    // MARK: - Navigation Buttons
-    private var navigationButtons: some View {
-        HStack(spacing: FloSpacing.md) {
-            // Back button (hidden on first page)
-            if currentPage > 0 {
-                Button(action: goBack) {
-                    HStack(spacing: FloSpacing.xs) {
-                        FloIcon("arrow.left", size: 16)
-                        Text("Back")
-                    }
-                    .font(.floButton)
-                    .foregroundColor(.floGray)
-                    .padding(.horizontal, FloSpacing.lg)
-                    .padding(.vertical, FloSpacing.md)
-                }
-                .buttonStyle(.floPressed)
-                .floHitTarget()
-                .accessibilityLabel("Go back to previous step")
-            } else {
-                Spacer()
-            }
+    private var progress: CGFloat {
+        CGFloat(currentPage) / CGFloat(max(1, pages.count - 1))
+    }
 
-            Spacer()
+    // MARK: - Continue
 
-            // Next/Done button
-            Button(action: goNext) {
-                HStack(spacing: FloSpacing.xs) {
-                    Text(currentPage == pages.count - 1 ? "Get Started" : "Next")
-                    FloIcon("arrow.right", size: 16)
-                }
-                .font(.floButton)
-                .foregroundColor(.white)
-                .padding(.horizontal, FloSpacing.xl)
-                .padding(.vertical, FloSpacing.md)
-                .background(canProceed ? Color.floSage : Color.floGray.opacity(0.4))
-                .clipShape(Capsule())
-                .shadow(color: canProceed ? Color.floSage.opacity(0.3) : Color.clear, radius: 8, x: 0, y: 4)
-            }
-            .buttonStyle(.floPressed)
-            .disabled(!canProceed || isTransitioning)
-            .accessibilityLabel(currentPage == pages.count - 1 ? "Complete setup and get started" : "Continue to next step")
+    private var continueButton: some View {
+        OutlinedActionButton(
+            title: isWelcome ? "Get started" : (isLast ? "Finish" : "Continue"),
+            icon: "arrow.right"
+        ) {
+            goNext()
         }
-        .padding(.horizontal, FloSpacing.lg)
+        .opacity(canProceed ? 1 : 0.5)
+        .disabled(isTransitioning)
+        .accessibilityLabel(isLast ? "Finish setup" : "Continue")
     }
 
     // MARK: - Validation
@@ -209,6 +236,7 @@ struct OnboardingView: View {
         guard currentPage > 0, !isTransitioning else { return }
         FloHaptics.light()
         isTransitioning = true
+        goingForward = false
         withAnimation(FloAnimation.springGentle) {
             currentPage -= 1
         }
@@ -232,6 +260,7 @@ struct OnboardingView: View {
         showValidationError = false
 
         if currentPage < pages.count - 1 {
+            goingForward = true
             withAnimation(FloAnimation.springGentle) {
                 currentPage += 1
             }
@@ -275,7 +304,6 @@ struct OnboardingPageView: View {
     @Binding var showValidationError: Bool
 
     @FocusState private var isTextFieldFocused: Bool
-    @State private var hasAppeared = false
 
     /// True when the entered birth date implies an age under 13.
     private var ageGateFailed: Bool {
@@ -283,65 +311,96 @@ struct OnboardingPageView: View {
         return (comps.year ?? 0) < 13
     }
 
+    private let inset: CGFloat = 30
+
     var body: some View {
-        VStack(spacing: FloSpacing.xl) {
-            Spacer()
+        if page.id == OnboardingPageID.welcome {
+            welcomePage
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(page.title)
+                        .font(.floSerif(size: 36))
+                        .foregroundStyle(Color.black)
+                        .lineSpacing(-2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
 
-            // Welcome gets the logo + brand mark above the title
-            if page.id == OnboardingPageID.welcome {
-                welcomeElement
-                    .scaleFadeIn(delay: hasAppeared ? 0 : 0.1, from: 0.85)
+                    Text(page.subtitle)
+                        .font(.floInter(16))
+                        .foregroundStyle(Color.floInk)
+                        .lineSpacing(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 10)
+
+                    FloHairline()
+                        .padding(.top, 24)
+                        .padding(.horizontal, -inset)
+
+                    inputArea
+                        .padding(.top, 28)
+                }
+                .padding(.horizontal, inset)
+                .padding(.top, 36)
+                .padding(.bottom, FloSpacing.xl)
             }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+            .onAppear {
+                if case .textField = page.inputType {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { isTextFieldFocused = true }
+                }
+            }
+        }
+    }
 
-            // Title
+    // MARK: Welcome
+
+    /// A nature photo card with the wordmark, then the welcome line.
+    private var welcomePage: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Daily")
+                    .font(.floLunaryOriginal(size: 64))
+                    .foregroundStyle(Color.black)
+                Text("FLO")
+                    .font(.floInter(13, bold: true))
+                    .tracking(1.5)
+                    .foregroundStyle(Color.black)
+            }
+            .padding(.top, 28)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("DailyFLO")
+
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(maxHeight: .infinity)
+                .overlay {
+                    Image("sunsetrocks").resizable().scaledToFill()
+                }
+                .clipShape(RoundedRectangle(cornerRadius: FloRadius.lg, style: .continuous))
+                .floShadow(FloShadow.designCard)
+                .padding(.top, 28)
+                .accessibilityHidden(true)
+
             Text(page.title)
-                .font(page.id == OnboardingPageID.welcome ? .floDisplayLarge : .floDisplayMedium)
-                .foregroundColor(.floCharcoal)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, FloSpacing.lg)
-                .fadeIn(delay: hasAppeared ? 0 : 0.15)
+                .font(.floSerif(size: 36))
+                .foregroundStyle(Color.black)
+                .padding(.top, 28)
                 .accessibilityAddTraits(.isHeader)
 
-            // Subtitle
             Text(page.subtitle)
-                .font(.floBodyMedium)
-                .foregroundColor(.floGray)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, FloSpacing.xl)
+                .font(.floInter(16))
+                .foregroundStyle(Color.floInk)
                 .lineSpacing(4)
-                .fadeIn(delay: hasAppeared ? 0 : 0.2)
-
-            // Input area
-            inputArea
-                .padding(.horizontal, FloSpacing.lg)
-                .padding(.top, FloSpacing.md)
-                .fadeIn(delay: hasAppeared ? 0 : 0.25)
-
-            Spacer()
-            Spacer()
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
         }
-        .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                hasAppeared = true
-            }
-        }
+        .padding(.horizontal, inset)
     }
 
-    // MARK: - Welcome Element (Logo + Brand)
-    @ViewBuilder
-    private var welcomeElement: some View {
-        VStack(spacing: FloSpacing.md) {
-            // App icon
-            Image("AppIcon")
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 120, height: 120)
-                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .shadow(color: Color.floSage.opacity(0.3), radius: 16, x: 0, y: 8)
-        }
-        .padding(.bottom, FloSpacing.md)
-        .accessibilityHidden(true)
-    }
+    // MARK: Inputs
 
     @ViewBuilder
     private var inputArea: some View {
@@ -350,93 +409,96 @@ struct OnboardingPageView: View {
             EmptyView()
 
         case .textField(let placeholder, let keyboardType):
-            VStack(alignment: .leading, spacing: FloSpacing.xs) {
+            let missing = showValidationError && userName.trimmingCharacters(in: .whitespaces).isEmpty
+            VStack(alignment: .leading, spacing: 10) {
+                Text("NAME")
+                    .font(.floInter(12, bold: true))
+                    .foregroundStyle(Color.black)
+
                 TextField(placeholder, text: $userName)
-                    .font(.floBodyLarge)
-                    .padding()
-                    .background(Color.white)
-                    .cornerRadius(FloRadius.md)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: FloRadius.md)
-                            .stroke(
-                                showValidationError && userName.trimmingCharacters(in: .whitespaces).isEmpty
-                                    ? Color.floError
-                                    : (isTextFieldFocused ? Color.floSage : Color.floGray.opacity(0.3)),
-                                lineWidth: isTextFieldFocused ? 2 : 1
-                            )
-                    )
+                    .font(.floSerif(size: 28))
+                    .foregroundStyle(Color.black)
                     .keyboardType(keyboardType)
+                    .textContentType(.givenName)
+                    .autocorrectionDisabled()
                     .focused($isTextFieldFocused)
                     .submitLabel(.done)
-                    .onSubmit {
-                        isTextFieldFocused = false
-                    }
+                    .onSubmit { isTextFieldFocused = false }
                     .accessibilityLabel("Your name")
 
-                if showValidationError && userName.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Text("Please enter your name")
-                        .font(.floCaption)
-                        .foregroundColor(.floError)
-                        .padding(.leading, FloSpacing.xs)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
+                Rectangle()
+                    .fill(missing ? Color.floError : (isTextFieldFocused ? Color.floDeepTeal : Color.floButtonEdge))
+                    .frame(height: isTextFieldFocused ? 2 : 1)
+
+                if missing {
+                    Text("Please add your name.")
+                        .font(.floInter(13))
+                        .foregroundStyle(Color.floError)
+                        .transition(.opacity)
                 }
             }
-            .animation(FloAnimation.easeOutQuick, value: showValidationError)
             .animation(FloAnimation.easeOutQuick, value: isTextFieldFocused)
+            .animation(FloAnimation.easeOutQuick, value: showValidationError)
 
         case .datePicker:
-            VStack(spacing: FloSpacing.md) {
+            let isBirth = page.id == OnboardingPageID.birthDate
+            VStack(alignment: .leading, spacing: 12) {
+                Text(isBirth ? "BIRTHDAY" : "FIRST DAY OF YOUR LAST PERIOD")
+                    .font(.floInter(12, bold: true))
+                    .foregroundStyle(Color.black)
+
+                Text(formatted(isBirth ? birthDate : lastPeriodDate))
+                    .font(.floSerif(size: 28))
+                    .foregroundStyle(Color.black)
+                    .contentTransition(.numericText())
+                    .animation(FloAnimation.easeOutQuick, value: isBirth ? birthDate : lastPeriodDate)
+
                 DatePicker(
                     "",
-                    selection: page.id == OnboardingPageID.birthDate ? $birthDate : $lastPeriodDate,
+                    selection: isBirth ? $birthDate : $lastPeriodDate,
                     in: ...Date(),
                     displayedComponents: .date
                 )
                 .datePickerStyle(.wheel)
                 .labelsHidden()
-                .accessibilityLabel(page.id == OnboardingPageID.birthDate ? "Birth date" : "Last period start date")
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel(isBirth ? "Birth date" : "Last period start date")
 
-                if showValidationError, page.id == OnboardingPageID.birthDate, ageGateFailed {
-                    Text("DailyFlo is for ages 13 and up. Please double-check the date you entered.")
-                        .font(.floCaption)
-                        .foregroundColor(.floError)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, FloSpacing.lg)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
+                if showValidationError, isBirth, ageGateFailed {
+                    Text("DailyFLO is for ages 13 and up. Please double-check the date.")
+                        .font(.floInter(13))
+                        .foregroundStyle(Color.floError)
+                        .transition(.opacity)
                 }
             }
             .animation(FloAnimation.easeOutQuick, value: showValidationError)
 
         case .cycleRhythm:
-            HStack(spacing: FloSpacing.md) {
-                rhythmPicker(
-                    label: "CYCLE",
-                    selection: $cycleLength,
-                    range: 21...35,
-                    accessibilityLabel: "Cycle length in days"
-                )
-                rhythmPicker(
-                    label: "PERIOD",
-                    selection: $periodLength,
-                    range: 3...7,
-                    accessibilityLabel: "Period length in days"
-                )
+            VStack(spacing: 0) {
+                rhythmStepper(label: "CYCLE LENGTH", value: $cycleLength, range: 21...35,
+                              accessibilityLabel: "Cycle length")
+                FloHairline()
+                    .padding(.vertical, 24)
+                rhythmStepper(label: "PERIOD LENGTH", value: $periodLength, range: 3...7,
+                              accessibilityLabel: "Period length")
+                Text("Not sure? 28 and 5 are common starting points.")
+                    .font(.floInter(13))
+                    .foregroundStyle(Color.floInk)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 24)
             }
 
         case .singleSelect(let options):
             VStack(spacing: FloSpacing.sm) {
                 ForEach(options, id: \.self) { option in
-                    Button(action: {
+                    Button {
                         FloHaptics.selection()
-                    }) {
+                    } label: {
                         Text(option)
-                            .font(.floBodyMedium)
-                            .foregroundColor(.floCharcoal)
+                            .font(.floInter(16))
+                            .foregroundStyle(Color.black)
                             .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(Color.white)
-                            .cornerRadius(FloRadius.md)
-                            .shadow(color: FloShadow.small.color, radius: FloShadow.small.radius, x: 0, y: FloShadow.small.y)
+                            .floButtonShape()
                     }
                     .buttonStyle(.floPressed)
                 }
@@ -444,31 +506,61 @@ struct OnboardingPageView: View {
         }
     }
 
-    /// One labeled wheel on the Cycle rhythm page.
-    private func rhythmPicker(
-        label: String,
-        selection: Binding<Int>,
-        range: ClosedRange<Int>,
-        accessibilityLabel: String
-    ) -> some View {
-        VStack(spacing: FloSpacing.xs) {
-            Text(label)
-                .font(.floLabel)
-                .fontWeight(.bold)
-                .tracking(2)
-                .foregroundColor(.floCharcoal)
-
-            Picker("", selection: selection) {
-                ForEach(range, id: \.self) { num in
-                    Text("\(num) days")
-                        .tag(num)
+    /// Label, big serif value, and minus / plus buttons in the app's flat
+    /// button style.
+    private func rhythmStepper(label: String, value: Binding<Int>, range: ClosedRange<Int>,
+                               accessibilityLabel: String) -> some View {
+        HStack(alignment: .center, spacing: FloSpacing.md) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(label)
+                    .font(.floInter(12, bold: true))
+                    .foregroundStyle(Color.black)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(value.wrappedValue)")
+                        .font(.floSerif(size: 44))
+                        .foregroundStyle(Color.black)
+                        .contentTransition(.numericText())
+                    Text("days")
+                        .font(.floInter(16))
+                        .foregroundStyle(Color.floInk)
                 }
+                .animation(FloAnimation.springSnappy, value: value.wrappedValue)
             }
-            .pickerStyle(.wheel)
-            .frame(height: 150)
-            .accessibilityLabel(accessibilityLabel)
+
+            Spacer()
+
+            stepButton(icon: "minus", enabled: value.wrappedValue > range.lowerBound) {
+                value.wrappedValue -= 1
+            }
+            .accessibilityLabel("Fewer days")
+            stepButton(icon: "plus", enabled: value.wrappedValue < range.upperBound) {
+                value.wrappedValue += 1
+            }
+            .accessibilityLabel("More days")
         }
-        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(accessibilityLabel), \(value.wrappedValue) days")
+    }
+
+    private func stepButton(icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            FloHaptics.selection()
+            action()
+        } label: {
+            FloIcon(icon, size: 18)
+                .foregroundStyle(Color.floDeepTeal)
+                .frame(width: 44)
+                .floButtonShape()
+        }
+        .buttonStyle(.floPressed)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
+    }
+
+    private func formatted(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "MMMM d, yyyy"
+        return f.string(from: date)
     }
 }
 

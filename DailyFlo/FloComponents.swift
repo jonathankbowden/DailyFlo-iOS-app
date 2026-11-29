@@ -506,6 +506,7 @@ struct FloIcon: View {
         "person.fill.questionmark": "user",
         "photo": "image",
         "play.fill": "play-fill",
+        "minus": "minus",
         "plus": "plus",
         "plus.circle": "plus-circle",
         "rectangle.portrait": "smartphone",

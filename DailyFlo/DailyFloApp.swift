@@ -38,7 +38,10 @@ struct DailyFloApp: App {
         #if DEBUG
         // CI screenshot runs (GitHub Actions) launch straight into the main
         // app so screens can be captured without a real sign-in.
-        if ProcessInfo.processInfo.arguments.contains("--screenshots") {
+        if ProcessInfo.processInfo.arguments.contains("--onboarding") {
+            // CI screenshots of onboarding (`--onboarding-page=N` picks the page).
+            _appState = State(initialValue: .onboarding)
+        } else if ProcessInfo.processInfo.arguments.contains("--screenshots") {
             _appState = State(initialValue: .main)
             if UserDefaults.standard.object(forKey: "lastPeriodDate") == nil {
                 UserDefaults.standard.set(
