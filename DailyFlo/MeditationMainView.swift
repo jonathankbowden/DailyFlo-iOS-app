@@ -463,7 +463,10 @@ struct MeditationCard: View {
                         }
                     )
                     .overlay(alignment: .topLeading) {
-                        VStack(alignment: .leading, spacing: 10) {
+                        // Title, rule and minutes sit close together
+                        // (Jonathan, Nov 28): 6pt gaps instead of 10, and the
+                        // numeral's extra line space above it trimmed.
+                        VStack(alignment: .leading, spacing: 6) {
                             // Theme name bigger and tighter (Brittany, Nov 28).
                             Text(session.title)
                                 .font(.floInter(20, bold: true))
@@ -482,6 +485,7 @@ struct MeditationCard: View {
                                     .font(.floLunary(size: 14))
                                     .foregroundColor(.white)
                             }
+                            .padding(.top, -6)
                         }
                         .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
                         .padding(26)
