@@ -378,23 +378,85 @@ struct JournalFeedView: View {
         }
     }
 
+    /// Tilt of the cards fanned out behind the top card, nearest first
+    /// (Brittany's stack, Nov 28, 2026). Sized so the corners stay on screen
+    /// from the smallest to the largest iPhone.
+    private static let stackAngles: [Double] = [-3.5, -7, -10]
+    /// Extra room a stack takes so its fanned corners clear the screen edge
+    /// and the cards above and below.
+    private static let stackSideInset: CGFloat = 10
+    private static let stackVerticalInset: CGFloat = 12
+    /// Height of the short photo strip on cards without a photo of their own.
+    private static let sliverBannerHeight: CGFloat = 72
+
     /// One feed row = the day-card with its chrome (white background,
     /// FloRadius.xl, soft shadow, tap-to-open). Sizes to its own content.
+    /// A day with several entries shows the newest on top and up to three
+    /// of the others fanned out behind it.
     private func feedCard(for date: Date) -> some View {
-        let hasEntries = !journalManager.entries(for: date).isEmpty
+        let entries = journalManager.entries(for: date).sorted { $0.date > $1.date }
+        let behind = Array(entries.dropFirst().prefix(Self.stackAngles.count))
+        let isStack = !behind.isEmpty
+        let topIsTall = entries.first?.userPhotoURL != nil
+        let shape = RoundedRectangle(cornerRadius: FloRadius.xl, style: .continuous)
         return dayCard(for: date)
             .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: FloRadius.xl, style: .continuous))
+            .clipShape(shape)
             .shadow(color: Color.black.opacity(0.12), radius: 14, x: 0, y: 6)
-            .contentShape(RoundedRectangle(cornerRadius: FloRadius.xl, style: .continuous))
+            .background {
+                ZStack {
+                    // Farthest card first, so the nearest sits on top.
+                    ForEach(Array(behind.enumerated().reversed()), id: \.element.id) { index, entry in
+                        stackBackCard(entry: entry, tall: topIsTall)
+                            .rotationEffect(.degrees(Self.stackAngles[index]))
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+            .padding(.horizontal, isStack ? Self.stackSideInset : 0)
+            .padding(.vertical, isStack ? Self.stackVerticalInset : 0)
+            .contentShape(shape)
             .onTapGesture {
                 FloHaptics.light()
-                if hasEntries {
-                    detailDate = date
-                } else {
+                if entries.isEmpty {
                     newEntryDate = date
+                } else {
+                    detailDate = date
                 }
             }
+    }
+
+    /// A card behind the top one, the same size as it: the entry's photo
+    /// (its own, else its feeling's) over white.
+    private func stackBackCard(entry: JournalEntry, tall: Bool) -> some View {
+        VStack(spacing: 0) {
+            Group {
+                if tall {
+                    Color.clear.aspectRatio(4.0 / 3.0, contentMode: .fit)
+                } else {
+                    Color.clear.frame(height: Self.sliverBannerHeight)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .overlay {
+                if let image = userPhoto(for: entry) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } else {
+                    Image(entry.emotion.photoName)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                }
+            }
+            .clipped()
+            // Lay the photo out first so it matches the top card's photo.
+            .layoutPriority(1)
+
+            Color.white
+        }
+        .clipShape(RoundedRectangle(cornerRadius: FloRadius.xl, style: .continuous))
+        .shadow(color: Color.black.opacity(0.10), radius: 8, x: 0, y: 4)
     }
 
     // MARK: - Day card
@@ -478,7 +540,7 @@ struct JournalFeedView: View {
             .resizable()
             .aspectRatio(contentMode: .fill)
             .frame(maxWidth: .infinity)
-            .frame(height: 72)
+            .frame(height: Self.sliverBannerHeight)
             .clipped()
             .overlay(alignment: .bottomTrailing) {
                 ZStack {
@@ -706,41 +768,56 @@ struct JournalDaySheet: View {
         .padding(.vertical, 12)
     }
 
-    /// Photo preview on top (the entry's own photo, else its feeling's photo,
-    /// as on the entry screen), then time mark, feeling, symptoms and the
-    /// start of the text.
+    /// Where the photo sits in a row. Two options for the founders to choose
+    /// between (Nov 28, 2026): left is the default, and Debug builds show the
+    /// other with the `--day-photo=right` launch argument.
+    enum PhotoSide { case leading, trailing }
+
+    static var photoSide: PhotoSide {
+        ScreenshotArgs.has("--day-photo=right") ? .trailing : .leading
+    }
+
+    private static let photoSize = CGSize(width: 104, height: 124)
+
+    /// Photo beside the text (the entry's own photo, else its feeling's, as
+    /// on the entry screen): time mark, feeling, symptoms and the start of
+    /// the text.
     private func entryRow(_ entry: JournalEntry) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            photoPreview(entry)
+        HStack(alignment: .top, spacing: FloSpacing.md) {
+            if Self.photoSide == .leading {
+                photoPreview(entry)
+            }
 
-            HStack(alignment: .top, spacing: FloSpacing.md) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(entry.formattedTime)
-                        .font(.floInter(12, bold: true))
-                        .foregroundStyle(Color.black)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(entry.formattedTime)
+                    .font(.floInter(12, bold: true))
+                    .foregroundStyle(Color.black)
 
-                    Text(entry.emotion.rawValue)
-                        .font(.floSerif(size: 26))
-                        .foregroundStyle(Color.black)
+                Text(entry.emotion.rawValue)
+                    .font(.floSerif(size: 26))
+                    .foregroundStyle(Color.black)
 
-                    if let symptoms = entry.symptoms, !symptoms.isEmpty {
-                        Text(symptoms.joined(separator: "  ·  "))
-                            .font(.floInter(13))
-                            .foregroundStyle(Color.floInk)
-                    }
-
-                    if !entry.note.isEmpty {
-                        Text(entry.note)
-                            .font(.floReading(16))
-                            .foregroundStyle(Color.black)
-                            .lineLimit(3)
-                            .lineSpacing(4)
-                            .padding(.top, 2)
-                    }
+                if let symptoms = entry.symptoms, !symptoms.isEmpty {
+                    Text(symptoms.joined(separator: "  ·  "))
+                        .font(.floInter(13))
+                        .foregroundStyle(Color.floInk)
+                        .lineLimit(2)
                 }
 
-                Spacer(minLength: 0)
+                if !entry.note.isEmpty {
+                    Text(entry.note)
+                        .font(.floReading(16))
+                        .foregroundStyle(Color.black)
+                        .lineLimit(3)
+                        .lineSpacing(4)
+                        .padding(.top, 2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
+            if Self.photoSide == .trailing {
+                photoPreview(entry)
+            } else {
                 FloIcon("chevron.right", size: 16)
                     .foregroundStyle(Color.floInk)
                     .padding(.top, 2)
@@ -752,10 +829,9 @@ struct JournalDaySheet: View {
     }
 
     private func photoPreview(_ entry: JournalEntry) -> some View {
-        // scaledToFill overflows its frame; pin it to a fixed band and clip.
+        // scaledToFill overflows its frame; pin it to a fixed box and clip.
         Color.clear
-            .frame(height: 150)
-            .frame(maxWidth: .infinity)
+            .frame(width: Self.photoSize.width, height: Self.photoSize.height)
             .overlay {
                 if let image = JournalPhotoStore.image(forStoredPath: entry.userPhotoURL) {
                     Image(uiImage: image).resizable().scaledToFill()

@@ -180,8 +180,10 @@ class JournalManager {
     }
 
     #if DEBUG
-    /// CI screenshots (`--seed-entries`): two entries today, 8:08 AM and
-    /// 10:04 AM, as in Brittany's sketch. Local only (no session in CI).
+    /// CI screenshots (`--seed-entries`): four entries today (8:08 AM and
+    /// 10:04 AM as in Brittany's sketch, plus two earlier ones so the feed
+    /// shows a full stack). The newest carries a photo of its own. Local
+    /// only (no session in CI).
     private func seedScreenshotEntriesIfAsked() {
         guard ProcessInfo.processInfo.arguments.contains("--seed-entries"),
               entries(for: Date()).isEmpty else { return }
@@ -189,15 +191,27 @@ class JournalManager {
         func at(_ h: Int, _ m: Int) -> Date {
             cal.date(bySettingHour: h, minute: m, second: 0, of: Date()) ?? Date()
         }
+        var newest = JournalEntry(
+            date: at(10, 4), emotion: .joy, intensity: 3,
+            note: "Walk with Mom\nSun was out and we walked the long loop. Felt lighter after.",
+            cyclePhase: CycleManager.shared.phase(for: at(10, 4)),
+            symptoms: ["Energized"])
+        if let photo = UIImage(named: "mtns") {
+            newest.userPhotoURL = JournalPhotoStore.save(photo, for: newest.id)
+        }
         entries.insert(contentsOf: [
-            JournalEntry(date: at(10, 4), emotion: .joy, intensity: 3,
-                         note: "Walk with Mom\nSun was out and we walked the long loop. Felt lighter after.",
-                         cyclePhase: CycleManager.shared.phase(for: at(10, 4)),
-                         symptoms: ["Energized"]),
+            newest,
             JournalEntry(date: at(8, 8), emotion: .grief, intensity: 3,
                          note: "Slow morning\nWoke up tired and a little heavy. Coffee and quiet first.",
                          cyclePhase: CycleManager.shared.phase(for: at(8, 8)),
                          symptoms: ["Cramps", "Tired"]),
+            JournalEntry(date: at(7, 15), emotion: .gratitude, intensity: 3,
+                         note: "Thankful\nQuiet house and a warm cup before everyone was up.",
+                         cyclePhase: CycleManager.shared.phase(for: at(7, 15))),
+            JournalEntry(date: at(6, 30), emotion: .hope, intensity: 3,
+                         note: "Early light\nWoke before the alarm. Today feels possible.",
+                         cyclePhase: CycleManager.shared.phase(for: at(6, 30)),
+                         symptoms: ["Lack of sleep"]),
         ], at: 0)
         saveToCache()
     }
