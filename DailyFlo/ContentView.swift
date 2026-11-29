@@ -25,6 +25,16 @@ struct ContentView: View {
     @State private var showProGate = false
     @State private var hasEvaluatedProGate = false
 
+    /// The center button's icon follows the tab: write on Journal, shuffle on
+    /// Pause, plus elsewhere.
+    private var centerIcon: String {
+        switch selectedTab {
+        case 1: return "pencil.line"
+        case 3: return "shuffle"
+        default: return "plus"
+        }
+    }
+
     var body: some View {
         // One root GeometryReader whose `.ignoresSafeArea(.container,
         // edges: .bottom)` (applied below, to the whole reader) does two things
@@ -64,7 +74,7 @@ struct ContentView: View {
                 // 88 + bottomInset, so the charcoal fills through the
                 // home-indicator region while the icons/capsule sit in the
                 // 88pt band above it.
-                FloTabBar(selectedTab: $selectedTab, bottomInset: bottomInset, plusIcon: selectedTab == 3 ? "shuffle" : "plus") {
+                FloTabBar(selectedTab: $selectedTab, bottomInset: bottomInset, plusIcon: centerIcon) {
                     // The + does what fits the tab (Brittany, Nov 28).
                     switch selectedTab {
                     case 0, 1: showNewEntry = true          // Calendar, Journal: today's entry
@@ -229,7 +239,7 @@ struct FloTabBar: View {
     /// background is extended by this inset so the Shape reaches the physical
     /// screen edge instead of stopping above the home indicator.
     var bottomInset: CGFloat = 0
-    /// "plus" everywhere except Pause, where it's "shuffle".
+    /// "plus" by default; "pencil.line" (write) on Journal, "shuffle" on Pause.
     var plusIcon: String = "plus"
     let onPlus: () -> Void
 
@@ -366,7 +376,9 @@ struct FloTabBar: View {
             }
             .scaleEffect(plusScale)
         }
-        .accessibilityLabel(plusIcon == "shuffle" ? "Shuffle" : "Add")
+        .accessibilityLabel(
+            plusIcon == "shuffle" ? "Shuffle" : plusIcon == "pencil.line" ? "Write an entry" : "Add"
+        )
     }
 }
 

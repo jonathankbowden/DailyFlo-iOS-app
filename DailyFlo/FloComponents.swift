@@ -496,6 +496,7 @@ struct FloIcon: View {
         "paperplane.fill": "send",
         "pause": "pause",
         "pencil": "edit-2",
+        "pencil.line": "edit-3",
         "person": "user",
         "person.2": "users",
         "person.2.circle": "users",
