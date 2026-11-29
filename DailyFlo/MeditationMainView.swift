@@ -327,9 +327,13 @@ private struct MeditationPlane: View {
                                 onPlay: { onPlay(session, duration) },
                                 onFavorite: { onFavorite(session) }
                             )
+                            // Full height from the width; the plane's frame
+                            // must never squeeze the cards.
+                            .frame(width: columnWidth, height: columnWidth * Self.cardAspect)
                             .fadeIn(delay: hasAppeared ? 0 : 0.25 + Double(row) * 0.1)
                         }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Self.topGap)
                     .frame(width: columnWidth, alignment: .top)
                     .opacity(1 - (1 - peekingOpacity) * min(1, abs(CGFloat(i) - column)))

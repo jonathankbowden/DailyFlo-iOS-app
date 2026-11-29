@@ -16,6 +16,10 @@ struct PartnerSyncView: View {
     @State private var cardPhoto: UIImage?
     @State private var errorMessage: String?
 
+    /// CI screenshots (`--sync-options`): skip the card so the email
+    /// choices fit in one screenshot.
+    private static var hideCardForScreenshot: Bool { ScreenshotArgs.has("--sync-options") }
+
     private var options: [PartnerEmailOption] {
         isTracker
             ? PartnerEmailOption.allCases
@@ -24,7 +28,9 @@ struct PartnerSyncView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: FloSpacing.lg) {
-            partnerCard
+            if !Self.hideCardForScreenshot {
+                partnerCard
+            }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(isTracker ? "WHAT \(partnerName.uppercased()) GETS BY EMAIL" : "WHAT YOU GET BY EMAIL")
