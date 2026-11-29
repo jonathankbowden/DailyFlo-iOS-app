@@ -720,6 +720,8 @@ struct JournalDaySheet: View {
                 }
             }
             .scrollIndicators(.hidden)
+            // CI screenshots (`--day-bottom`): open at the end to show the reflection.
+            .defaultScrollAnchor(ScreenshotArgs.has("--day-bottom") ? .bottom : .top)
 
             FloHairline()
 
