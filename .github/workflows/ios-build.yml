@@ -58,7 +58,7 @@ jobs:
           DOCS="$(xcrun simctl get_app_container "$DEV" "$BID" data)/Documents"
           cp "$DOCS"/*.png shots/ || true
           # Each tab live (Debug-only launch args pick the screen).
-          for shot in "journal --tab=1" "profile --tab=2" "settings --tab=2 --settings" "pause --tab=3" "entry --tab=1 --open-entry" "symptoms --tab=1 --open-entry --open-symptoms" "day --tab=0 --seed-entries --open-day" "entry_filled --tab=1 --seed-entries --open-seeded-entry" "journal_stack --tab=1 --seed-entries" "pause_after_shuffle --tab=3 --shuffle-twice"; do
+          for shot in "journal --tab=1" "profile --tab=2" "settings --tab=2 --settings" "sync --tab=2 --sync" "pause --tab=3" "entry --tab=1 --open-entry" "symptoms --tab=1 --open-entry --open-symptoms" "day --tab=0 --seed-entries --open-day" "entry_filled --tab=1 --seed-entries --open-seeded-entry" "journal_stack --tab=1 --seed-entries" "pause_after_shuffle --tab=3 --shuffle-twice"; do
             set -- $shot; name=$1; shift
             xcrun simctl terminate "$DEV" "$BID" || true
             xcrun simctl launch "$DEV" "$BID" --screenshots "$@"

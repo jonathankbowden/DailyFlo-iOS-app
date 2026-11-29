@@ -11,7 +11,8 @@ import SwiftUI
 
 // MARK: - Profile Main View
 struct ProfileMainView: View {
-    @State private var selectedTab: ProfileTab = ScreenshotArgs.has("--settings") ? .settings : .cycle
+    @State private var selectedTab: ProfileTab = ScreenshotArgs.has("--settings") ? .settings
+        : ScreenshotArgs.has("--sync") ? .sync : .cycle
     @State private var hasAppeared = false
     @State private var showConnect = false
     @State private var showAccountSettings = false
@@ -120,6 +121,10 @@ struct ProfileMainView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 hasAppeared = true
             }
+        }
+        // The center button on this tab (add a partner) opens SYNC.
+        .onReceive(NotificationCenter.default.publisher(for: .floProfileShowSync)) { _ in
+            withAnimation(FloAnimation.springSnappy) { selectedTab = .sync }
         }
         .task {
             await loadProfile()

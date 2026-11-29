@@ -499,6 +499,7 @@ struct FloIcon: View {
         "pencil.line": "edit-3",
         "person": "user",
         "person.2": "users",
+        "person.badge.plus": "user-plus",
         "person.2.circle": "users",
         "person.crop.circle.badge.xmark": "user-x",
         "person.fill": "user",

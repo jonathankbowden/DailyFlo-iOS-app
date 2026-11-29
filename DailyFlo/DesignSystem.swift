@@ -108,8 +108,12 @@ enum ScreenshotArgs {
 extension Notification.Name {
     /// Switch to the Calendar tab (the FLO wordmark on any screen).
     static let floShowCalendar = Notification.Name("floShowCalendar")
-    /// The + on the Pause tab: play a random meditation.
+    /// The center button on the Pause tab: open the next meditation at the
+    /// selected length.
     static let floPauseShuffle = Notification.Name("floPauseShuffle")
+    /// The center button on the Profile tab: show its SYNC section (invite
+    /// or manage a partner).
+    static let floProfileShowSync = Notification.Name("floProfileShowSync")
     /// Scroll the Calendar back to today (its header icon, or re-tapping the
     /// Calendar tab while it's showing).
     static let floCalendarToToday = Notification.Name("floCalendarToToday")

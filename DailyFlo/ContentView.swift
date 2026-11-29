@@ -11,9 +11,8 @@ struct ContentView: View {
     // Tabs, left to right: 0=Calendar, 1=Journal, [+ FAB], 2=Profile, 3=Pause.
     // Calendar is the default tab on launch — it's the app's home screen.
     @State private var selectedTab = ScreenshotArgs.tab ?? 0
-    /// The center + logs a period (Brittany's review, Nov 25). Journal
-    /// entries start from a calendar date instead.
-    @State private var showLogCycle = false
+    /// The center button starts a journal entry on Calendar and Journal.
+    /// (Logging a period lives on the calendar's phase view.)
     @State private var showNewEntry = ScreenshotArgs.has("--open-entry") || ScreenshotArgs.has("--open-seeded-entry")
 
     // Single Pro gate for the whole app. Entitlement is checked once, here at
@@ -25,11 +24,12 @@ struct ContentView: View {
     @State private var showProGate = false
     @State private var hasEvaluatedProGate = false
 
-    /// The center button's icon follows the tab: write on Journal, shuffle on
-    /// Pause, plus elsewhere.
+    /// The center button's icon follows the tab: plus on Calendar, write on
+    /// Journal, add a partner on Profile, shuffle on Pause.
     private var centerIcon: String {
         switch selectedTab {
         case 1: return "pencil.line"
+        case 2: return "person.badge.plus"
         case 3: return "shuffle"
         default: return "plus"
         }
@@ -78,8 +78,9 @@ struct ContentView: View {
                     // The + does what fits the tab (Brittany, Nov 28).
                     switch selectedTab {
                     case 0, 1: showNewEntry = true          // Calendar, Journal: today's entry
+                    case 2: NotificationCenter.default.post(name: .floProfileShowSync, object: nil)  // Profile: partner sync
                     case 3: NotificationCenter.default.post(name: .floPauseShuffle, object: nil)
-                    default: showLogCycle = true            // Profile: log a period
+                    default: showNewEntry = true
                     }
                 }
             }
@@ -96,7 +97,6 @@ struct ContentView: View {
             }
         }
         .ignoresSafeArea(.container, edges: .bottom)
-        .logCycleModal(isPresented: $showLogCycle, date: Date())
         .fullScreenCover(isPresented: $showNewEntry) {
             JournalEntryView(
                 entry: ScreenshotArgs.has("--open-seeded-entry")
@@ -239,7 +239,8 @@ struct FloTabBar: View {
     /// background is extended by this inset so the Shape reaches the physical
     /// screen edge instead of stopping above the home indicator.
     var bottomInset: CGFloat = 0
-    /// "plus" by default; "pencil.line" (write) on Journal, "shuffle" on Pause.
+    /// "plus" by default; "pencil.line" (write) on Journal, "person.badge.plus"
+    /// (add a partner) on Profile, "shuffle" on Pause.
     var plusIcon: String = "plus"
     let onPlus: () -> Void
 
@@ -377,7 +378,10 @@ struct FloTabBar: View {
             .scaleEffect(plusScale)
         }
         .accessibilityLabel(
-            plusIcon == "shuffle" ? "Shuffle" : plusIcon == "pencil.line" ? "Write an entry" : "Add"
+            plusIcon == "shuffle" ? "Shuffle"
+                : plusIcon == "pencil.line" ? "Write an entry"
+                : plusIcon == "person.badge.plus" ? "Add a partner"
+                : "Add"
         )
     }
 }
