@@ -319,12 +319,19 @@ struct OnboardingPageView: View {
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(page.title)
-                        .font(.floSerif(size: 36))
-                        .foregroundStyle(Color.black)
-                        .lineSpacing(-2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
+                    // One row per title line, pulled 8pt closer than the font's
+                    // own line height (SwiftUI ignores negative lineSpacing).
+                    VStack(alignment: .leading, spacing: -8) {
+                        ForEach(Array(page.title.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
+                            Text(line)
+                                .font(.floSerif(size: 36))
+                                .foregroundStyle(Color.black)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(page.title.replacingOccurrences(of: "\n", with: " "))
+                    .accessibilityAddTraits(.isHeader)
 
                     Text(page.subtitle)
                         .font(.floInter(16))
