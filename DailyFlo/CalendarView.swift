@@ -471,10 +471,10 @@ struct DayCellWithPhase: View {
     private var isPhaseStart: Bool { cycleData.isPhaseStart(for: day) }
     private var isPhaseEnd: Bool { cycleData.isPhaseEnd(for: day) }
 
-    // Round left edge if: phase starts OR day is in first column (Monday)
-    private var shouldRoundLeft: Bool { columnIndex == 0 || day == 1 }
-    // Round right edge if: phase ends OR day is in last column (Sunday)
-    private var shouldRoundRight: Bool { columnIndex == 6 || day == cycleData.daysInMonth }
+    // Each phase is its own bubble (Brittany, Nov 28 evening): round where a
+    // phase starts or ends, and at the row and month edges.
+    private var shouldRoundLeft: Bool { isPhaseStart || columnIndex == 0 || day == 1 }
+    private var shouldRoundRight: Bool { isPhaseEnd || columnIndex == 6 || day == cycleData.daysInMonth }
 
     var body: some View {
         ZStack {
@@ -492,6 +492,9 @@ struct DayCellWithPhase: View {
                         roundRight: shouldRoundRight,
                         cornerRadius: Self.bandHeight / 2
                     ))
+                    // 4pt gap between neighboring phase bubbles.
+                    .padding(.leading, isPhaseStart && day != 1 ? 4 : 0)
+                    .padding(.trailing, isPhaseEnd && day != cycleData.daysInMonth ? 4 : 0)
                     .opacity(cycleData.isEstimated ? Self.estimatedPhaseOpacity : 1)
                     .offset(y: Self.numberCenterOffset)
                     .animation(FloAnimation.easeOutQuick, value: isSelected)
