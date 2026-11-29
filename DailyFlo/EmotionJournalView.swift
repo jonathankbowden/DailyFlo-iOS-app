@@ -378,21 +378,23 @@ struct JournalFeedView: View {
         }
     }
 
-    /// Tilt of the cards fanned out behind the top card, nearest first
-    /// (Brittany's stack, Nov 28, 2026). Sized so the corners stay on screen
-    /// from the smallest to the largest iPhone.
-    private static let stackAngles: [Double] = [-3.5, -7, -10]
-    /// Extra room a stack takes so its fanned corners clear the screen edge
-    /// and the cards above and below.
-    private static let stackSideInset: CGFloat = 10
-    private static let stackVerticalInset: CGFloat = 12
+    /// Tilt of the cards behind the top card, nearest first. From Brittany's
+    /// "stacked multiple entries - single day" (Figma 2529:7457): three cards
+    /// of one size sharing a centre, the 2nd turned 6.66° and the 3rd 15.8°
+    /// anticlockwise, each with the card shadow.
+    private static let stackAngles: [Double] = [-6.66, -15.8]
+    /// Room a stack takes so the 3rd card's corners stay on screen and clear
+    /// of the cards above and below. This makes a stack's cards a little
+    /// narrower than a single day's card.
+    private static let stackSideInset: CGFloat = FloSpacing.lg
+    private static let stackVerticalInset: CGFloat = 20
     /// Height of the short photo strip on cards without a photo of their own.
     private static let sliverBannerHeight: CGFloat = 72
 
     /// One feed row = the day-card with its chrome (white background,
     /// FloRadius.xl, soft shadow, tap-to-open). Sizes to its own content.
-    /// A day with several entries shows the newest on top and up to three
-    /// of the others fanned out behind it.
+    /// A day with several entries shows the newest on top and the next two
+    /// fanned out behind it.
     private func feedCard(for date: Date) -> some View {
         let entries = journalManager.entries(for: date).sorted { $0.date > $1.date }
         let behind = Array(entries.dropFirst().prefix(Self.stackAngles.count))
@@ -402,7 +404,7 @@ struct JournalFeedView: View {
         return dayCard(for: date)
             .background(Color.white)
             .clipShape(shape)
-            .shadow(color: Color.black.opacity(0.12), radius: 14, x: 0, y: 6)
+            .floShadow(FloShadow.designCard)
             .background {
                 ZStack {
                     // Farthest card first, so the nearest sits on top.
@@ -456,7 +458,7 @@ struct JournalFeedView: View {
             Color.white
         }
         .clipShape(RoundedRectangle(cornerRadius: FloRadius.xl, style: .continuous))
-        .shadow(color: Color.black.opacity(0.10), radius: 8, x: 0, y: 4)
+        .floShadow(FloShadow.designCard)
     }
 
     // MARK: - Day card
