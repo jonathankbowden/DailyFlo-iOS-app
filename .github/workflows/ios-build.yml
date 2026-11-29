@@ -57,6 +57,18 @@ jobs:
           xcrun simctl io "$DEV" screenshot shots/00_live.png
           DOCS="$(xcrun simctl get_app_container "$DEV" "$BID" data)/Documents"
           cp "$DOCS"/*.png shots/ || true
+          # Each tab live (Debug-only launch args pick the screen).
+          for shot in "journal --tab=1" "profile --tab=2" "settings --tab=2 --settings" "sync --tab=2 --sync" "sync_connected --tab=2 --sync --demo-partner" "sync_options --tab=2 --sync --demo-partner --sync-options" "pause --tab=3" "entry --tab=1 --open-entry" "symptoms --tab=1 --open-entry --open-symptoms" "day --tab=0 --seed-entries --open-day" "day_summary --tab=0 --seed-entries --open-day --day-bottom" "entry_filled --tab=1 --seed-entries --open-seeded-entry" "journal_stack --tab=1 --seed-entries" "pause_after_shuffle --tab=3 --shuffle-twice"; do
+            set -- $shot; name=$1; shift
+            xcrun simctl terminate "$DEV" "$BID" || true
+            xcrun simctl launch "$DEV" "$BID" --screenshots "$@"
+            sleep 12
+            xcrun simctl io "$DEV" screenshot "shots/live_$name.png"
+          done
+          # Splash / loading screen: relaunch without --screenshots.
+          xcrun simctl terminate "$DEV" "$BID" || true
+          xcrun simctl launch "$DEV" "$BID"
+          for i in 1 2 3 4; do sleep 1.5; xcrun simctl io "$DEV" screenshot "shots/splash_$i.png"; done
           ls -la shots
 
       - uses: actions/upload-artifact@v4

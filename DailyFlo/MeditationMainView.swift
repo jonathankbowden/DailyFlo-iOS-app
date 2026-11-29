@@ -75,6 +75,15 @@ struct MeditationMainView: View {
     /// instance so they can't drift.
     @State private var playerRequest: PlayerRequest?
     @State private var hasAppeared = false
+    /// Shuffle: the themes still to come in the current round at each length
+    /// (by title, because session ids change on every catalog load).
+    @State private var shuffleBags: [MeditationDuration: [String]] = [:]
+    /// The theme the shuffle button opened last, so a new round never starts
+    /// with the one that just played.
+    @State private var lastShuffledTitle: String?
+    #if DEBUG
+    @State private var didRunShuffleCheck = false
+    #endif
 
     // MARK: - Carousel geometry (Summer-2026-Build Figma node 3:4144, 414pt frame)
     //
@@ -87,29 +96,9 @@ struct MeditationMainView: View {
     private let columnPeek: CGFloat = 11
     private let columnGutter: CGFloat = 16
     private var columnSideMargin: CGFloat { columnPeek + columnGutter }
-    /// Opacity for non-centered columns. Driven by .scrollTransition so
-    /// the dim animates smoothly with the swipe gesture rather than
-    /// snapping at the rest position. 0.2 = Figma; raise to taste if
-    /// the peek feels too faint live.
+    /// Opacity for the columns beside the chosen one. It follows the drag,
+    /// so the dim moves with the finger. 0.2 = Figma.
     private let peekingColumnOpacity: CGFloat = 0.2
-
-    /// Two-way binding for `.scrollPosition(id:)`. Reads/writes the same
-    /// `selectedDuration` state the tab strip drives so a tap on a tab
-    /// scrolls to that column and a swipe updates the active tab. The
-    /// FloHaptics tick only fires for user-driven changes — programmatic
-    /// writes from tab taps already produce their own selection haptic.
-    private var durationScrollBinding: Binding<Int?> {
-        Binding(
-            get: { selectedDuration.rawValue },
-            set: { newValue in
-                guard let raw = newValue,
-                      let duration = MeditationDuration(rawValue: raw),
-                      duration != selectedDuration else { return }
-                FloHaptics.selection()
-                selectedDuration = duration
-            }
-        )
-    }
 
     /// The themes the carousel renders. Seeded with the bundled fallback so the
     /// first frame is never empty, then replaced by the live Supabase catalog
@@ -138,76 +127,43 @@ struct MeditationMainView: View {
                     options: MeditationDuration.allCases,
                     selection: $selectedDuration,
                     title: { $0.displayText },
-                    highlight: .floStone
                 )
                 .padding(.top, FloSpacing.lg)
                 .fadeIn(delay: hasAppeared ? 0 : 0.2)
 
-                // Three columns (5/10/60) as a peeking horizontal carousel:
-                // each column snaps to a leading-aligned position with the
-                // adjacent column showing ~9pt at the edge and a 24pt gutter
-                // between columns. Sized with containerRelativeFrame so the
-                // math follows the actual scroll-container width on any
-                // device. .scrollTransition fades non-centered columns to
-                // `peekingColumnOpacity` smoothly during the swipe;
-                // .scrollPosition + selectedDuration keeps the tab strip
-                // above in lock-step with the active column.
-                //
-                // Viewport bounds: the ScrollView's top edge IS the dark
-                // divider above (this is the last item in the parent VStack
-                // with no spacer between), and `.ignoresSafeArea(.bottom)`
-                // extends its bottom edge to the screen bottom so cards
-                // visibly scroll behind the tab bar. The ScrollView's own
-                // frame is therefore the clip mask the design calls for —
-                // no shadow ever shows above the divider, and cards can
-                // pass under the nav.
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: columnGutter) {
-                        ForEach(MeditationDuration.allCases) { duration in
-                            MeditationColumn(
-                                duration: duration,
-                                sessions: sessions,
-                                hasAppeared: hasAppeared,
-                                onPlay: { session, duration in
-                                    FloHaptics.medium()
-                                    playerRequest = PlayerRequest(
-                                        session: session,
-                                        duration: duration
-                                    )
-                                },
-                                onFavorite: { session in
-                                    FloHaptics.selection()
-                                    toggleFavorite(session)
-                                }
-                            )
-                            // `width` here is already the post-contentMargins
-                            // container width, so use it unchanged. The visible
-                            // peek emerges naturally from the geometry:
-                            //   contentMargin (33) − gutter (24) = 9pt of the
-                            // adjacent column showing at each edge.
-                            .containerRelativeFrame(.horizontal) { width, _ in
-                                width
-                            }
-                            // Per-item scroll phase (-1 leading … 0 centered
-                            // … +1 trailing) drives the dim. `.interactive`
-                            // updates phase.value continuously during the
-                            // swipe so opacity tracks the gesture rather
-                            // than snapping at the rest position.
-                            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                                let distance = min(1.0, abs(phase.value))
-                                let opacity = 1.0 - (1.0 - peekingColumnOpacity) * distance
-                                return content.opacity(opacity)
-                            }
-                        }
+                // The 5 / 10 / 60 columns as one flat plane (Jonathan, Nov 28):
+                // a drag moves it freely in any direction, diagonals included,
+                // so every option can be scanned at once. On release it snaps
+                // to the column the drag ended past 50% of, and keeps the
+                // vertical position, shared by all columns. The tab strip and
+                // the plane drive the same `selectedDuration`.
+                MeditationPlane(
+                    sessions: sessions,
+                    hasAppeared: hasAppeared,
+                    selectedDuration: $selectedDuration,
+                    sideMargin: columnSideMargin,
+                    gutter: columnGutter,
+                    peekingOpacity: peekingColumnOpacity,
+                    onPlay: { session, duration in
+                        FloHaptics.medium()
+                        playerRequest = PlayerRequest(session: session, duration: duration)
+                    },
+                    onFavorite: { session in
+                        FloHaptics.selection()
+                        toggleFavorite(session)
                     }
-                    .scrollTargetLayout()
-                }
-                .contentMargins(.horizontal, columnSideMargin, for: .scrollContent)
-                .scrollIndicators(.hidden)
-                .scrollTargetBehavior(.viewAligned)
-                .scrollPosition(id: durationScrollBinding)
+                )
                 .ignoresSafeArea(.container, edges: .bottom)
             }
+        }
+        // The center button on this tab is a shuffle: each tap opens the
+        // next meditation at the selected length (5, 10 or 60 minutes),
+        // working through all of them in a mixed order before any repeats
+        // (Jonathan, Nov 28).
+        .onReceive(NotificationCenter.default.publisher(for: .floPauseShuffle)) { _ in
+            guard let session = nextShuffledSession() else { return }
+            FloHaptics.medium()
+            playerRequest = PlayerRequest(session: session, duration: selectedDuration)
         }
         .fullScreenCover(item: $playerRequest) { req in
             MeditationPlayerView(
@@ -225,7 +181,43 @@ struct MeditationMainView: View {
             // shows up without a rebuild. Offline, this returns the disk cache
             // (or the bundled fallback) — Pause always has a catalog.
             Task { await refreshCatalog() }
+            #if DEBUG
+            // CI check (`--shuffle-twice`): shuffle, close, shuffle, close, so
+            // the screenshot shows the tab bar after two shuffles.
+            if ScreenshotArgs.has("--shuffle-twice"), !didRunShuffleCheck {
+                didRunShuffleCheck = true
+                Task { @MainActor in
+                    for _ in 0..<2 {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        NotificationCenter.default.post(name: .floPauseShuffle, object: nil)
+                        try? await Task.sleep(for: .seconds(1.5))
+                        playerRequest = nil
+                    }
+                }
+            }
+            #endif
         }
+    }
+
+    /// The next meditation for the shuffle button at the selected length.
+    /// Every theme comes up once, in a mixed order, before any repeats, and
+    /// the same one never plays twice in a row.
+    private func nextShuffledSession() -> MeditationSession? {
+        guard !sessions.isEmpty else { return nil }
+        // Drop anything the catalog no longer has.
+        var bag = (shuffleBags[selectedDuration] ?? []).filter { title in
+            sessions.contains { $0.title == title }
+        }
+        if bag.isEmpty {
+            bag = sessions.map(\.title).shuffled()
+            if bag.count > 1, bag.first == lastShuffledTitle {
+                bag.swapAt(0, bag.count - 1)
+            }
+        }
+        let title = bag.removeFirst()
+        shuffleBags[selectedDuration] = bag
+        lastShuffledTitle = title
+        return sessions.first { $0.title == title }
     }
 
     /// Loads the live catalog and applies it, preserving current favorites.
@@ -259,66 +251,143 @@ struct MeditationMainView: View {
     }
 }
 
-// MARK: - Meditation Column
+// MARK: - Meditation Plane
 //
-// A single duration's vertical scroll of theme cards. Extracted so the
-// parent can present three columns inside a paged TabView bound to
-// `selectedDuration` — tapping a duration tab and swiping the columns
-// both update the same binding.
-private struct MeditationColumn: View {
-    let duration: MeditationDuration
+// The three duration columns laid side by side on one surface that a single
+// drag moves in both directions at once. This replaces a horizontal
+// ScrollView holding three vertical ScrollViews: nested scroll views lock
+// each drag to one axis, so a diagonal drag was impossible there.
+//
+// While dragging, the plane follows the finger exactly (with a soft rubber
+// band past the edges). On release:
+//   • columns: it settles on the column nearest to where the drag left it,
+//     so a drag past 50% of a column's width lands on the next one; a quick
+//     flick also moves one column.
+//   • vertical: it glides on with the flick's momentum and stops inside
+//     the content. The vertical position is shared, so switching columns
+//     keeps you at the same row.
+private struct MeditationPlane: View {
     let sessions: [MeditationSession]
     let hasAppeared: Bool
-    /// Column hands its own duration back so the parent's PlayerRequest
-    /// captures the column-render duration, not whatever selectedDuration
-    /// happens to read at tap time (which could be mid-swipe).
+    @Binding var selectedDuration: MeditationDuration
+    let sideMargin: CGFloat
+    let gutter: CGFloat
+    let peekingOpacity: CGFloat
+    /// Hands back the card's own column duration, not `selectedDuration`,
+    /// which can be mid-change while a drag settles.
     let onPlay: (MeditationSession, MeditationDuration) -> Void
     let onFavorite: (MeditationSession) -> Void
 
     /// Bottom inset so the last card clears the custom tab bar.
     @Environment(\.tabBarClearance) private var tabBarClearance
 
+    /// How far the plane is scrolled down, at rest (0 = top).
+    @State private var restY: CGFloat = 0
+    /// The live drag, added on top of the rest position.
+    @State private var drag: CGSize = .zero
+
     /// Vertical gap between stacked cards in a column (Figma spec, 28pt).
     private static let cardSpacing: CGFloat = 28
     /// Breathing room between the dark divider and the first card.
     private static let topGap: CGFloat = 21
+    /// Card height per point of card width (338 × 422 in Figma).
+    private static let cardAspect: CGFloat = 422.0 / 338.0
+    /// How much of a drag past an edge shows (rubber band).
+    private static let rubberBand: CGFloat = 0.35
+    private static let settle = Animation.interpolatingSpring(stiffness: 170, damping: 26)
+
+    private var durations: [MeditationDuration] { MeditationDuration.allCases }
 
     var body: some View {
-        ScrollView {
-            // Cards fill the column width edge-to-edge — no horizontal
-            // padding here. The column's outer width already comes from
-            // the parent's contentMargins + containerRelativeFrame.
-            //
-            // Top padding lives on the LazyVStack itself rather than as
-            // .contentMargins(.top) on the ScrollView because the
-            // horizontal parent ScrollView's content-area math doesn't
-            // propagate vertical content margins down into nested
-            // vertical ScrollViews — the gap silently disappeared
-            // there. Padding on the stack is direct and reliable.
-            //
-            // Bottom padding is sized to clear the floating tab bar
-            // (88pt frame + safe area + a small cushion) so the last
-            // card can be scrolled fully above the nav while still
-            // passing under it.
-            LazyVStack(spacing: Self.cardSpacing) {
-                ForEach(Array(sessions.enumerated()), id: \.element.id) { index, session in
-                    MeditationCard(
-                        session: session,
-                        displayDuration: duration,
-                        onPlay: { onPlay(session, duration) },
-                        onFavorite: { onFavorite(session) }
-                    )
-                    .fadeIn(delay: hasAppeared ? 0 : 0.25 + Double(index) * 0.1)
+        GeometryReader { geo in
+            let columnWidth = max(1, geo.size.width - 2 * sideMargin)
+            let stride = columnWidth + gutter
+            let count = CGFloat(sessions.count)
+            let contentHeight = Self.topGap
+                + count * columnWidth * Self.cardAspect
+                + max(0, count - 1) * Self.cardSpacing
+                + tabBarClearance
+            let maxY = max(0, contentHeight - geo.size.height)
+            let index = CGFloat(durations.firstIndex(of: selectedDuration) ?? 0)
+            let lastIndex = CGFloat(durations.count - 1)
+
+            // Live position: rest + drag, rubber-banded past the edges.
+            let rawColumn = index - drag.width / stride
+            let column = banded(rawColumn, lower: 0, upper: lastIndex)
+            let rawY = restY - drag.height
+            let y = banded(rawY, lower: 0, upper: maxY)
+
+            HStack(alignment: .top, spacing: gutter) {
+                ForEach(Array(durations.enumerated()), id: \.element) { i, duration in
+                    VStack(spacing: Self.cardSpacing) {
+                        ForEach(Array(sessions.enumerated()), id: \.element.id) { row, session in
+                            MeditationCard(
+                                session: session,
+                                displayDuration: duration,
+                                onPlay: { onPlay(session, duration) },
+                                onFavorite: { onFavorite(session) }
+                            )
+                            // Full height from the width; the plane's frame
+                            // must never squeeze the cards.
+                            .frame(width: columnWidth, height: columnWidth * Self.cardAspect)
+                            .fadeIn(delay: hasAppeared ? 0 : 0.25 + Double(row) * 0.1)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Self.topGap)
+                    .frame(width: columnWidth, alignment: .top)
+                    .opacity(1 - (1 - peekingOpacity) * min(1, abs(CGFloat(i) - column)))
                 }
             }
-            .padding(.top, Self.topGap)
-            .padding(.bottom, tabBarClearance)
+            .offset(x: sideMargin - column * stride, y: -y)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            // Clips at the divider above; the plane still runs under the
+            // tab bar to the bottom of the screen.
+            .clipped()
+            .contentShape(Rectangle())
+            // Simultaneous so a drag that starts on a card still moves the
+            // plane; a still tap stays a tap on the card's buttons.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 6)
+                    .onChanged { value in
+                        drag = value.translation
+                    }
+                    .onEnded { value in
+                        settle(value, index: index, lastIndex: lastIndex, stride: stride, maxY: maxY)
+                    }
+            )
+            .animation(Self.settle, value: selectedDuration)
         }
-        // The column is exactly card-width, so its own clip cut the cards'
-        // shadow off at the sides (Brittany: "drop shadows cut off"). Let it
-        // spill; the outer horizontal ScrollView's frame still clips at the
-        // divider and the screen edges.
-        .scrollClipDisabled()
+    }
+
+    private func settle(_ value: DragGesture.Value, index: CGFloat, lastIndex: CGFloat,
+                        stride: CGFloat, maxY: CGFloat) {
+        // Nearest column to where the drag left the plane (the 50% rule).
+        var target = (index - value.translation.width / stride).rounded()
+        // A quick flick that didn't reach 50% still moves one column.
+        if target == index {
+            let flick = value.predictedEndTranslation.width - value.translation.width
+            if flick < -stride * 0.5 { target += 1 }
+            if flick > stride * 0.5 { target -= 1 }
+        }
+        target = min(max(target, 0), lastIndex)
+
+        let newY = min(max(restY - value.predictedEndTranslation.height, 0), maxY)
+        let newDuration = durations[Int(target)]
+        if newDuration != selectedDuration { FloHaptics.selection() }
+
+        withAnimation(Self.settle) {
+            selectedDuration = newDuration
+            restY = newY
+            drag = .zero
+        }
+    }
+
+    /// Past an edge, only part of the overshoot shows.
+    private func banded(_ value: CGFloat, lower: CGFloat, upper: CGFloat) -> CGFloat {
+        if value < lower { return lower - (lower - value) * Self.rubberBand }
+        if value > upper { return upper + (value - upper) * Self.rubberBand }
+        return value
     }
 }
 
@@ -336,8 +405,8 @@ private struct MeditationColumn: View {
 // and the centered play glyph sits in a separate `.overlay`. Wrapping
 // the whole thing in `.clipShape` rounds the corners; `.shadow` paints
 // FloShadow.deep underneath — the same float applied uniformly to
-// every card. Active vs peeking dimming happens at the column level via
-// .scrollTransition, NOT by varying the shadow.
+// every card. Active vs peeking dimming happens at the column level in
+// MeditationPlane, NOT by varying the shadow.
 //
 // Architectural rule: the play Button and the favorite Button are
 // SIBLINGS, not nested. A Button placed inside another Button's label
@@ -359,7 +428,7 @@ struct MeditationCard: View {
     private static let aspectHeight: CGFloat = 422
     private static let cornerRadius: CGFloat = 18
     /// Play button fill: #6FA090 at 88%.
-    private static let playFill = Color.floSageX.opacity(0.88)
+    private static let playFill = Color.floAddGreen  // matches the + (Brittany, Nov 28)
 
     private var displayedImageName: String {
         imageVariant(for: displayDuration, in: session)
@@ -394,17 +463,21 @@ struct MeditationCard: View {
                         }
                     )
                     .overlay(alignment: .topLeading) {
-                        VStack(alignment: .leading, spacing: 14) {
+                        // Title, rule and minutes sit close together
+                        // (Jonathan, Nov 28): 6pt gaps instead of 10, and the
+                        // numeral's extra line space above it trimmed.
+                        VStack(alignment: .leading, spacing: 6) {
+                            // Theme name bigger and tighter (Brittany, Nov 28).
                             Text(session.title)
-                                .font(.system(size: 15, weight: .heavy))
-                                .tracking(2.5)
+                                .font(.floInter(20, bold: true))
+                                .tracking(-0.2)
                                 .foregroundColor(.white)
 
                             Rectangle()
                                 .fill(Color.white)
                                 .frame(width: 54, height: 1)
 
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            HStack(alignment: .firstTextBaseline, spacing: 3) {
                                 Text("\(displayDuration.rawValue)")
                                     .font(.floLunary(size: 36))
                                     .foregroundColor(.white)
@@ -412,17 +485,18 @@ struct MeditationCard: View {
                                     .font(.floLunary(size: 14))
                                     .foregroundColor(.white)
                             }
+                            .padding(.top, -6)
                         }
                         .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
                         .padding(26)
                     }
                     .overlay(
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 24))
+                        FloIcon("play.fill", size: 28)
                             .foregroundStyle(.white)
                             .offset(x: 2) // optical centering of the triangle
                             .frame(width: 70, height: 70)
                             .background(Self.playFill, in: Circle())
+                            .floShadow(FloShadow.control)
                             .accessibilityHidden(true)
                     )
                     .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
@@ -437,8 +511,7 @@ struct MeditationCard: View {
             // through to the card button below.
             if showsFavorite {
                 Button(action: onFavorite) {
-                    Image(systemName: session.isFavorite ? "heart.fill" : "heart")
-                        .font(.system(size: 20))
+                    FloIcon(session.isFavorite ? "heart.fill" : "heart", size: 23)
                         .foregroundColor(.white)
                         .scaleEffect(session.isFavorite ? 1.1 : 1.0)
                         .frame(width: 44, height: 44)
@@ -611,8 +684,7 @@ struct MeditationPlayerView: View {
                 audio.stop()
                 onDismiss()
             }) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 16, weight: .bold))
+                FloIcon("xmark", size: 18)
                     .foregroundColor(.white)
                     .frame(width: 44, height: 44)
                     .background(.ultraThinMaterial.opacity(0.6))
@@ -628,8 +700,7 @@ struct MeditationPlayerView: View {
                 FloHaptics.selection()
                 onFavorite()
             }) {
-                Image(systemName: session.isFavorite ? "heart.fill" : "heart")
-                    .font(.system(size: 16, weight: .bold))
+                FloIcon(session.isFavorite ? "heart.fill" : "heart", size: 18)
                     .foregroundColor(session.isFavorite ? .phaseMenstrual : .white)
                     .frame(width: 44, height: 44)
                     .background(.ultraThinMaterial.opacity(0.6))
@@ -679,8 +750,7 @@ struct MeditationPlayerView: View {
                         .frame(width: buttonSize, height: buttonSize)
                         .shadow(color: Color.black.opacity(0.3), radius: 10, x: 0, y: 4)
 
-                    Image(systemName: isPlaying ? "pause" : "play.fill")
-                        .font(.system(size: 26, weight: .semibold))
+                    FloIcon(isPlaying ? "pause" : "play.fill", size: 30)
                         .foregroundColor(.white)
                         .offset(x: isPlaying ? 0 : 2)
                 }

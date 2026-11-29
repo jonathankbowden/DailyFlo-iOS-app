@@ -11,9 +11,12 @@ import SwiftUI
 
 // MARK: - Profile Main View
 struct ProfileMainView: View {
-    @State private var selectedTab: ProfileTab = .cycle
+    @State private var selectedTab: ProfileTab = ScreenshotArgs.has("--settings") ? .settings
+        : ScreenshotArgs.has("--sync") ? .sync : .cycle
     @State private var hasAppeared = false
     @State private var showConnect = false
+    /// The connected partner (if any) decides what SYNC shows.
+    @State private var partnerManager = PartnerManager.shared
     @State private var showAccountSettings = false
     @State private var showSignOutConfirm = false
     #if DEBUG
@@ -120,6 +123,11 @@ struct ProfileMainView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 hasAppeared = true
             }
+        }
+        .task { await partnerManager.refresh() }
+        // The center button on this tab (add a partner) opens SYNC.
+        .onReceive(NotificationCenter.default.publisher(for: .floProfileShowSync)) { _ in
+            withAnimation(FloAnimation.springSnappy) { selectedTab = .sync }
         }
         .task {
             await loadProfile()
@@ -405,7 +413,7 @@ struct ProfileMainView: View {
             // Value and unit
             HStack(alignment: .firstTextBaseline, spacing: FloSpacing.xs) {
                 Text(value)
-                    .font(.system(size: 36, weight: .light))
+                    .font(.floSerif(size: 36))
                     .foregroundColor(.floCharcoal)
 
                 Text(unit)
@@ -430,7 +438,36 @@ struct ProfileMainView: View {
     }
 
     // MARK: - Sync Tab Content
+    /// Who is looking at SYNC: the signed-in user (the demo tracker in Debug
+    /// screenshot runs).
+    private var syncViewerId: UUID? {
+        #if DEBUG
+        if PartnerManager.isDemoPartner { return PartnerManager.demoTrackerId }
+        #endif
+        return SupabaseClient.shared.auth.currentSession?.user.id
+    }
+
+    /// Connected: the partner's card and the email choices. Otherwise the
+    /// invite card.
+    @ViewBuilder
     private var syncTabContent: some View {
+        if let relationship = partnerManager.activeRelationship {
+            let name = relationship.partnerDisplayName(viewedBy: syncViewerId)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            PartnerSyncView(
+                relationship: relationship,
+                isTracker: relationship.isTracker(syncViewerId),
+                partnerName: name.isEmpty ? "Your partner" : name
+            )
+            .padding(.horizontal, FloSpacing.lg)
+            .padding(.top, FloSpacing.lg)
+            .fadeIn(delay: hasAppeared ? 0 : 0.2)
+        } else {
+            notConnectedSyncContent
+        }
+    }
+
+    private var notConnectedSyncContent: some View {
         VStack(spacing: FloSpacing.lg) {
             // Connect CTA
             VStack(spacing: FloSpacing.md) {
@@ -439,8 +476,7 @@ struct ProfileMainView: View {
                         .fill(Color.floSage.opacity(0.1))
                         .frame(width: 100, height: 100)
 
-                    Image(systemName: "person.2.circle")
-                        .font(.system(size: 44))
+                    FloIcon("person.2.circle", size: 51)
                         .foregroundColor(.floSage)
                 }
 
@@ -459,7 +495,7 @@ struct ProfileMainView: View {
                     showConnect = true
                 }) {
                     HStack(spacing: FloSpacing.sm) {
-                        Image(systemName: "paperplane.fill")
+                        FloIcon("paperplane.fill", size: 23)
                         Text("Connect a Partner")
                     }
                     .font(.floButton)
@@ -483,7 +519,9 @@ struct ProfileMainView: View {
             .fadeIn(delay: hasAppeared ? 0 : 0.3)
         }
         .padding(.top, FloSpacing.lg)
-        .fullScreenCover(isPresented: $showConnect) {
+        .fullScreenCover(isPresented: $showConnect, onDismiss: {
+            Task { await partnerManager.refresh() }
+        }) {
             ConnectMainView()
         }
     }
@@ -502,8 +540,7 @@ struct ProfileMainView: View {
                         if isLoadingProfile && profile == nil {
                             FloLoadingIndicator(size: 20, color: .floSage, lineWidth: 2)
                         } else if avatarInitial.isEmpty {
-                            Image(systemName: "person.fill")
-                                .font(.floDisplaySmall)
+                            FloIcon("person.fill", size: 25)
                                 .foregroundColor(.floSage)
                         } else {
                             Text(avatarInitial)
@@ -540,26 +577,40 @@ struct ProfileMainView: View {
             .shadow(color: FloShadow.small.color, radius: FloShadow.small.radius, x: 0, y: FloShadow.small.y)
             .fadeIn(delay: hasAppeared ? 0 : 0.25)
 
-            // Settings rows
+            // Settings rows (Brittany, Nov 28: Cycle Settings, Notifications
+            // and Restore Purchases removed; Restore stays on the paywall).
             let settingsItems: [(String, String)] = [
-                ("Cycle Settings", "arrow.triangle.2.circlepath.circle"),
-                ("Notifications", "bell.circle"),
                 ("Privacy", "lock.circle"),
                 ("Help & Support", "questionmark.circle"),
-                ("About DailyFlo", "info.circle")
+                ("About DailyFLO", "info.circle")
             ]
             ForEach(Array(settingsItems.enumerated()), id: \.offset) { index, data in
-                settingsRow(title: data.0, icon: data.1)
+                if data.0 == "Privacy" {
+                    settingsRow(title: data.0, icon: data.1) {
+                        if let url = URL(string: "https://dailyflo.app/privacy") {
+                            UIApplication.shared.open(url)
+                        }
+                    }
                     .fadeIn(delay: hasAppeared ? 0 : 0.3 + Double(index) * 0.05)
+                } else {
+                    settingsRow(title: data.0, icon: data.1)
+                        .fadeIn(delay: hasAppeared ? 0 : 0.3 + Double(index) * 0.05)
+                }
             }
 
-            restorePurchasesRow
-                .fadeIn(delay: hasAppeared ? 0 : 0.3 + Double(settingsItems.count) * 0.05)
+            // Manage plan
+            settingsSectionLabel("MANAGE PLAN")
+            settingsRow(title: "Deactivate account", icon: "person.crop.circle.badge.xmark") {
+                Task { await openManageSubscriptions() }
+            }
 
             #if DEBUG
             developerRow
                 .fadeIn(delay: hasAppeared ? 0 : 0.3 + Double(settingsItems.count + 1) * 0.05)
             #endif
+
+            // My account
+            settingsSectionLabel("MY ACCOUNT")
 
             // Sign out
             Button(action: {
@@ -568,23 +619,22 @@ struct ProfileMainView: View {
             }) {
                 HStack(spacing: FloSpacing.sm) {
                     if isSigningOut {
-                        FloLoadingIndicator(size: 18, color: .floError, lineWidth: 2)
+                        FloLoadingIndicator(size: 18, color: .floCharcoal, lineWidth: 2)
                     } else {
-                        Image(systemName: "rectangle.portrait.and.arrow.right")
-                            .font(.system(size: 18, weight: .medium))
+                        FloIcon("rectangle.portrait.and.arrow.right", size: 21)
                     }
 
                     Text("Sign Out")
                         .font(.floButton)
                 }
-                .foregroundColor(.floError)
+                .foregroundColor(.floCharcoal)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, FloSpacing.md)
                 .background(Color.white)
                 .cornerRadius(FloRadius.lg)
                 .overlay(
                     RoundedRectangle(cornerRadius: FloRadius.lg)
-                        .stroke(Color.floError.opacity(0.3), lineWidth: 1)
+                        .stroke(Color.floButtonEdge, lineWidth: 1)
                 )
             }
             .buttonStyle(.floPressed)
@@ -600,23 +650,22 @@ struct ProfileMainView: View {
             }) {
                 HStack(spacing: FloSpacing.sm) {
                     if isDeleting {
-                        FloLoadingIndicator(size: 18, color: .floError, lineWidth: 2)
+                        FloLoadingIndicator(size: 18, color: .floCharcoal, lineWidth: 2)
                     } else {
-                        Image(systemName: "trash")
-                            .font(.system(size: 18, weight: .medium))
+                        FloIcon("trash", size: 21)
                     }
 
                     Text(isDeleting ? "Deleting…" : "Delete Account")
                         .font(.floButton)
                 }
-                .foregroundColor(.floError)
+                .foregroundColor(.floCharcoal)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, FloSpacing.md)
                 .background(Color.white)
                 .cornerRadius(FloRadius.lg)
                 .overlay(
                     RoundedRectangle(cornerRadius: FloRadius.lg)
-                        .stroke(Color.floError.opacity(0.3), lineWidth: 1)
+                        .stroke(Color.floButtonEdge, lineWidth: 1)
                 )
             }
             .buttonStyle(.floPressed)
@@ -635,8 +684,7 @@ struct ProfileMainView: View {
                     if isResetting {
                         FloLoadingIndicator(size: 18, color: .floGray, lineWidth: 2)
                     } else {
-                        Image(systemName: "arrow.counterclockwise.circle")
-                            .font(.system(size: 20))
+                        FloIcon("arrow.counterclockwise.circle", size: 23)
                             .foregroundColor(.floGray)
                     }
 
@@ -677,24 +725,31 @@ struct ProfileMainView: View {
         .padding(.top, FloSpacing.lg)
     }
 
-    private func settingsRow(title: String, icon: String) -> some View {
+    private func settingsSectionLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.floInter(12, bold: true))
+            .foregroundColor(.black)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, FloSpacing.md)
+    }
+
+    private func settingsRow(title: String, icon: String, action: (() -> Void)? = nil) -> some View {
         Button(action: {
             FloHaptics.light()
-            showComingSoon = true
+            if let action { action() } else { showComingSoon = true }
         }) {
             HStack {
-                Image(systemName: icon)
-                    .font(.system(size: 20))
+                FloIcon(icon, size: 23)
                     .foregroundColor(.floCharcoal)
 
+                // DM Serif on the settings page (Brittany, Nov 28).
                 Text(title)
-                    .font(.floBodyMedium)
+                    .font(.floSerif(size: 18))
                     .foregroundColor(.floCharcoal)
 
                 Spacer()
 
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 14))
+                FloIcon("chevron.right", size: 16)
                     .foregroundColor(.floGray)
             }
             .padding(.horizontal, FloSpacing.lg)
@@ -717,8 +772,7 @@ struct ProfileMainView: View {
                 if isRestoring {
                     FloLoadingIndicator(size: 20, color: .floCharcoal, lineWidth: 2)
                 } else {
-                    Image(systemName: "arrow.clockwise.circle")
-                        .font(.system(size: 20))
+                    FloIcon("arrow.clockwise.circle", size: 23)
                         .foregroundColor(.floCharcoal)
                 }
 
@@ -774,8 +828,7 @@ struct ProfileMainView: View {
             showSubscriptionDebug = true
         }) {
             HStack {
-                Image(systemName: "hammer.circle")
-                    .font(.system(size: 20))
+                FloIcon("hammer.circle", size: 23)
                     .foregroundColor(.floCharcoal)
 
                 Text("Developer")
@@ -792,8 +845,7 @@ struct ProfileMainView: View {
                     .background(Color.floGray.opacity(0.1))
                     .cornerRadius(FloRadius.full)
 
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 14))
+                FloIcon("chevron.right", size: 16)
                     .foregroundColor(.floGray)
             }
             .padding(.horizontal, FloSpacing.lg)
@@ -853,8 +905,7 @@ struct PartnerCard: View {
                 Button(action: {
                     FloHaptics.light()
                 }) {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 16))
+                    FloIcon("square.and.pencil", size: 18)
                         .foregroundColor(.floGray)
                         .padding(FloSpacing.sm)
                         .background(Color.white.opacity(0.95))
@@ -908,8 +959,7 @@ struct AddPartnerCard: View {
             VStack {
                 Spacer()
 
-                Image(systemName: "plus.circle")
-                    .font(.system(size: 40))
+                FloIcon("plus.circle", size: 46)
                     .foregroundColor(.floGray.opacity(0.5))
 
                 Text("Add Partner")
@@ -944,8 +994,7 @@ struct PhaseNotificationCard: View {
                         isEnabled.toggle()
                     }
                 }) {
-                    Image(systemName: isEnabled ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 20))
+                    FloIcon(isEnabled ? "checkmark.circle.fill" : "circle", size: 23)
                         .foregroundColor(isEnabled ? .floTeal : .floGray)
                 }
                 .buttonStyle(PlainButtonStyle())

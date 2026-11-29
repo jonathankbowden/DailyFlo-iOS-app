@@ -10,10 +10,10 @@ import SwiftUI
 struct ContentView: View {
     // Tabs, left to right: 0=Calendar, 1=Journal, [+ FAB], 2=Profile, 3=Pause.
     // Calendar is the default tab on launch — it's the app's home screen.
-    @State private var selectedTab = 0
-    /// The center + logs a period (Brittany's review, Nov 25). Journal
-    /// entries start from a calendar date instead.
-    @State private var showLogCycle = false
+    @State private var selectedTab = ScreenshotArgs.tab ?? 0
+    /// The center button starts a journal entry on Calendar and Journal.
+    /// (Logging a period lives on the calendar's phase view.)
+    @State private var showNewEntry = ScreenshotArgs.has("--open-entry") || ScreenshotArgs.has("--open-seeded-entry")
 
     // Single Pro gate for the whole app. Entitlement is checked once, here at
     // the top level, right after onboarding/sign-in land the user on the tabs —
@@ -23,6 +23,17 @@ struct ContentView: View {
     private let subs = SubscriptionManager.shared
     @State private var showProGate = false
     @State private var hasEvaluatedProGate = false
+
+    /// The center button's icon follows the tab: plus on Calendar, write on
+    /// Journal, add a partner on Profile, shuffle on Pause.
+    private var centerIcon: String {
+        switch selectedTab {
+        case 1: return "pencil.line"
+        case 2: return "person.badge.plus"
+        case 3: return "shuffle"
+        default: return "plus"
+        }
+    }
 
     var body: some View {
         // One root GeometryReader whose `.ignoresSafeArea(.container,
@@ -63,8 +74,14 @@ struct ContentView: View {
                 // 88 + bottomInset, so the charcoal fills through the
                 // home-indicator region while the icons/capsule sit in the
                 // 88pt band above it.
-                FloTabBar(selectedTab: $selectedTab, bottomInset: bottomInset) {
-                    showLogCycle = true
+                FloTabBar(selectedTab: $selectedTab, bottomInset: bottomInset, plusIcon: centerIcon) {
+                    // The + does what fits the tab (Brittany, Nov 28).
+                    switch selectedTab {
+                    case 0, 1: showNewEntry = true          // Calendar, Journal: today's entry
+                    case 2: NotificationCenter.default.post(name: .floProfileShowSync, object: nil)  // Profile: partner sync
+                    case 3: NotificationCenter.default.post(name: .floPauseShuffle, object: nil)
+                    default: showNewEntry = true
+                    }
                 }
             }
             // The Pro gate is presented here, on the ZStack — a DIFFERENT anchor
@@ -80,7 +97,16 @@ struct ContentView: View {
             }
         }
         .ignoresSafeArea(.container, edges: .bottom)
-        .logCycleModal(isPresented: $showLogCycle, date: Date())
+        .fullScreenCover(isPresented: $showNewEntry) {
+            JournalEntryView(
+                entry: ScreenshotArgs.has("--open-seeded-entry")
+                    ? JournalManager.shared.entries(for: Date()).max { $0.date < $1.date }
+                    : nil,
+                date: Date(),
+                journalManager: JournalManager.shared,
+                onDismiss: { showNewEntry = false }
+            )
+        }
         .task {
             await evaluateProGate()
         }
@@ -213,6 +239,9 @@ struct FloTabBar: View {
     /// background is extended by this inset so the Shape reaches the physical
     /// screen edge instead of stopping above the home indicator.
     var bottomInset: CGFloat = 0
+    /// "plus" by default; "pencil.line" (write) on Journal, "person.badge.plus"
+    /// (add a partner) on Profile, "shuffle" on Pause.
+    var plusIcon: String = "plus"
     let onPlus: () -> Void
 
     // Reference measurements (points), bar-top relative. The charcoal bar is
@@ -340,16 +369,20 @@ struct FloTabBar: View {
         } label: {
             ZStack {
                 Circle()
-                    .fill(Color.floSage)
+                    .fill(Color.floAddGreen)
                     .frame(width: plusDiameter, height: plusDiameter)
-                Image(systemName: "plus")
+                FloIcon(plusIcon, size: 23)
                     .font(.system(size: iconSize, weight: .semibold))
                     .foregroundColor(.white)
             }
             .scaleEffect(plusScale)
         }
-        .accessibilityLabel("Log period")
-        .accessibilityHint("Logs a journal entry for today")
+        .accessibilityLabel(
+            plusIcon == "shuffle" ? "Shuffle"
+                : plusIcon == "pencil.line" ? "Write an entry"
+                : plusIcon == "person.badge.plus" ? "Add a partner"
+                : "Add"
+        )
     }
 }
 

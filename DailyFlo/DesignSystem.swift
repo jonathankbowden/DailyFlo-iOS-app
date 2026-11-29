@@ -40,14 +40,19 @@ extension Color {
     static let dotMeditated = Color(hex: "BFD7DB")      // Light mint - meditated
 
     // Restyle palette (Summer 2026 canvas) — high-contrast black and white
-    static let floInk = Color(hex: "6B6B6B")            // Outlined button border
-    static let floButtonFill = Color(hex: "FAFAFA")     // Outlined button fill
-    static let floDeepTeal = Color(hex: "40676E")       // Taglines, button icons
+    static let floInk = Color(hex: "707070")            // Outlined button border (Figma)
+    static let floButtonFill = Color(hex: "F8F8F8")     // Outlined button fill (Figma)
+    static let floButtonPlate = Color(hex: "ECEFEC")    // Offset plate behind buttons (Figma)
+    static let floButtonEdge = Color(hex: "BDBDBD")     // Button + close-circle outline (lighter, Nov 28)
+    static let floAddGreen = Color(hex: "71A697")       // Add (+) and play buttons (Figma)
+    static let floDeepTeal = Color(hex: "365C62")       // Taglines, button icons (Figma)
     static let floSageX = Color(hex: "6FA090")          // Thin close X, play button
-    static let floStone = Color(hex: "EAECE6")          // Pause tab highlight, modal header strip
-    static let floHairline = Color(hex: "EDEDED")       // Hairline dividers
+    static let floStone = Color(hex: "F1F3EF")          // Pause tab highlight, modal header strip
+    static let floHairline = Color(hex: "EFEFEF")       // Hairline dividers (Figma)
     static let floRule = Color(hex: "707070")           // Heavier rule under tab rows
     static let floFeelingSelected = Color(hex: "C9D8D1") // Selected feeling in the journal
+    static let floOptionSelected = Color(hex: "E4ECD0") // Chosen option card, Profile → Sync (Figma)
+    static let floOptionRule = Color(hex: "4A6670")     // Rule line on a chosen option card (Figma)
     static let floPhaseTab = Color(hex: "ADD1B7")       // Selected MIND/BODY/SOUL tab
 
     // Semantic colors
@@ -81,10 +86,36 @@ extension Color {
     }
 }
 
+// MARK: - CI screenshot hooks (DEBUG only)
+enum ScreenshotArgs {
+    /// `--tab=N` picks the starting tab in CI screenshot runs.
+    static var tab: Int? {
+        #if DEBUG
+        for arg in ProcessInfo.processInfo.arguments where arg.hasPrefix("--tab=") {
+            return Int(arg.dropFirst(6))
+        }
+        #endif
+        return nil
+    }
+    static func has(_ flag: String) -> Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains(flag)
+        #else
+        return false
+        #endif
+    }
+}
+
 // MARK: - Navigation signals
 extension Notification.Name {
     /// Switch to the Calendar tab (the FLO wordmark on any screen).
     static let floShowCalendar = Notification.Name("floShowCalendar")
+    /// The center button on the Pause tab: open the next meditation at the
+    /// selected length.
+    static let floPauseShuffle = Notification.Name("floPauseShuffle")
+    /// The center button on the Profile tab: show its SYNC section (invite
+    /// or manage a partner).
+    static let floProfileShowSync = Notification.Name("floProfileShowSync")
     /// Scroll the Calendar back to today (its header icon, or re-tapping the
     /// Calendar tab while it's showing).
     static let floCalendarToToday = Notification.Name("floCalendarToToday")
@@ -115,9 +146,25 @@ extension Font {
     // Caption for small annotations
     static let floCaption = Font.system(size: 11, weight: .regular, design: .default)
 
+    // Sans for labels, dates, titles and buttons, as in Brittany's Figma.
+    static func floInter(_ size: CGFloat, bold: Bool = false) -> Font {
+        Font.custom(bold ? "Inter-Bold" : "Inter-Regular", size: size)
+    }
+
+    // Long-form reading text (journal entries), as in Brittany's Figma.
+    static func floReading(_ size: CGFloat = 16) -> Font {
+        Font.custom("SourceSans3-Regular", size: size)
+    }
+
     // Serif headings: DM Serif Display.
     static func floSerif(size: CGFloat) -> Font {
         Font.custom(floSerifFaceName, size: size)
+    }
+
+    // The original Lunary display face, kept for the splash/loading screen
+    // sayings (Brittany's review, Nov 28).
+    static func floLunaryOriginal(size: CGFloat) -> Font {
+        Font.custom("LUNARY free", size: size)
     }
 
     // Historical name kept so call sites don't churn: this was the Lunary
@@ -220,7 +267,12 @@ struct FloShadow {
     static let deep = none
     /// The one exception to flat: Pause cards keep their soft float
     /// (Brittany's review, Nov 25).
-    static let card = Shadow(color: .black.opacity(0.20), radius: 17, x: 0, y: 22)
+    static let card = Shadow(color: .black.opacity(0.467), radius: 7, x: 7, y: 13)
+    /// Brittany's card shadow (Adobe XD 7 / 13 / 14 = X 7, Y 13, blur 14 → radius 7), 16% black.
+    /// Floating cards (log cycle) and the journal search field.
+    static let designCard = Shadow(color: .black.opacity(0.161), radius: 7, x: 7, y: 13)
+    /// Soft lift for small controls (Figma play/add buttons): 3 down, blur 3.
+    static let control = Shadow(color: .black.opacity(0.161), radius: 3, x: 0, y: 3)
 
     struct Shadow {
         let color: Color
@@ -430,7 +482,7 @@ extension ButtonStyle where Self == FloPressedStyle {
 ///
 /// Apply it to the `Button` (or the button's `label`) at the call site:
 /// ```swift
-/// Button { … } label: { Image(systemName: "xmark") }
+/// Button { … } label: { FloIcon("xmark", size: 23) }
 ///     .buttonStyle(.floPressed)
 ///     .floHitTarget()               // icon/small button → 44×44 min
 ///
@@ -686,7 +738,7 @@ struct FloToastStyle: ViewModifier {
 
     func body(content: Content) -> some View {
         HStack(spacing: FloSpacing.sm) {
-            Image(systemName: type.icon)
+            FloIcon(type.icon, size: 23)
                 .foregroundColor(.white)
             content
                 .font(.floBodyMedium)
@@ -766,7 +818,7 @@ private extension View {
             HStack(spacing: FloSpacing.xxl) {
                 VStack(spacing: FloSpacing.sm) {
                     Button { } label: {
-                        Image(systemName: "xmark").font(.system(size: 16, weight: .semibold))
+                        FloIcon("xmark", size: 18)
                     }
                     .buttonStyle(.floPressed)
                     .debugHitArea()
@@ -774,7 +826,7 @@ private extension View {
                 }
                 VStack(spacing: FloSpacing.sm) {
                     Button { } label: {
-                        Image(systemName: "xmark").font(.system(size: 16, weight: .semibold))
+                        FloIcon("xmark", size: 18)
                     }
                     .buttonStyle(.floPressed)
                     .floHitTarget()                // ← expands to 44×44, glyph unmoved
@@ -812,7 +864,7 @@ private extension View {
         VStack(alignment: .leading, spacing: FloSpacing.md) {
             Text("Disabled (still not tappable)").font(.floLabel).foregroundColor(.floGray)
             Button { } label: {
-                Image(systemName: "trash").font(.system(size: 16, weight: .semibold))
+                FloIcon("trash", size: 18)
             }
             .buttonStyle(.floPressed)
             .floHitTarget()

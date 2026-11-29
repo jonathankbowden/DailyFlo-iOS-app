@@ -8,11 +8,13 @@
 import SwiftUI
 
 struct CalendarView: View {
-    @State private var selectedDate: Date? = nil
+    @State private var selectedDate: Date? = ScreenshotArgs.has("--open-day") ? Date() : nil
     /// Tapping a date opens that day's journal entry (new or existing);
     /// tapping the phase band opens the phase view (Brittany's review, Nov 25).
     @State private var showSingleDay = false
-    @State private var showEntry = false
+    @State private var showEntry = ScreenshotArgs.has("--open-day")
+    /// Whether the tapped date already had entries (list vs. new entry).
+    @State private var dayHasEntries = ScreenshotArgs.has("--open-day")
 
     // Drives scrollPosition anchoring; starts on the current month (offset 0).
     @State private var scrolledMonth: Int? = 0
@@ -55,9 +57,7 @@ struct CalendarView: View {
                 )
 
                 // Full-width divider line (top of days row)
-                Rectangle()
-                    .fill(Color(hex: "E5E5E5"))
-                    .frame(height: 1)
+                FloHairline()
                     .padding(.top, FloSpacing.lg)
 
                 // Day of week headers (42px height with lines above and below)
@@ -66,9 +66,7 @@ struct CalendarView: View {
                     .background(Color.white)
 
                 // Bottom divider line (darker)
-                Rectangle()
-                    .fill(Color(hex: "707070"))
-                    .frame(height: 1)
+                FloRuleLine()
 
                 // Scrollable calendar with multiple months. Vertical-only.
                 // Each month block carries its OWN Layout.screenMargin inset, so
@@ -94,13 +92,23 @@ struct CalendarView: View {
         .onReceive(NotificationCenter.default.publisher(for: .floCalendarToToday)) { _ in
             scrollToToday()
         }
-        .sheet(isPresented: $showEntry) {
+        .fullScreenCover(isPresented: $showEntry) {
             if let date = selectedDate {
-                JournalEntryView(
-                    date: date,
-                    journalManager: JournalManager.shared,
-                    onDismiss: { showEntry = false }
-                )
+                // A day with entries opens its stack (with ADD ANOTHER ENTRY);
+                // an empty day goes straight to a new entry.
+                if !dayHasEntries {
+                    JournalEntryView(
+                        date: date,
+                        journalManager: JournalManager.shared,
+                        onDismiss: { showEntry = false }
+                    )
+                } else {
+                    JournalDaySheet(
+                        date: date,
+                        journalManager: JournalManager.shared,
+                        onDismiss: { showEntry = false }
+                    )
+                }
             }
         }
         .sheet(isPresented: $showSingleDay, onDismiss: playLogConfirmationIfNeeded) {
@@ -127,10 +135,10 @@ struct CalendarView: View {
     private var dayOfWeekHeader: some View {
         LazyVGrid(columns: CalendarColumns.gridItems, spacing: 0) {
             ForEach(Array(daysOfWeek.enumerated()), id: \.offset) { _, day in
+                // Figma: Inter Bold 16, black.
                 Text(day)
-                    .font(.floLabel)
-                    .fontWeight(.medium)
-                    .foregroundColor(.floCharcoal)
+                    .font(.floInter(16, bold: true))
+                    .foregroundColor(.black)
                     .frame(maxWidth: .infinity)
             }
         }
@@ -165,11 +173,6 @@ struct CalendarView: View {
         return VStack(spacing: 0) {
             // A line between months. Every month draws it, so month blocks
             // stay equal height (scrollPosition depends on that).
-            Rectangle()
-                .fill(Color(hex: "E5E5E5"))
-                .frame(height: 1)
-                .opacity(monthOffset == monthOffsets.first ? 0 : 1)
-
             monthLabelRow(monthAbbrev, firstDayColumn: firstWeekday)
 
             LazyVGrid(columns: CalendarColumns.gridItems, spacing: FloSpacing.xs) {
@@ -196,6 +199,16 @@ struct CalendarView: View {
                     }
                 }
             }
+
+            // Full-bleed line between months, 24pt above and below
+            // (Brittany, Nov 28). It closes each month (hidden after the
+            // last) so the first month starts right under the weekday row;
+            // every month still draws it, keeping heights equal for
+            // scrollPosition.
+            FloHairline()
+                .padding(.horizontal, -Layout.screenMargin)
+                .padding(.vertical, 24)
+                .opacity(monthOffset == monthOffsets.last ? 0 : 1)
         }
         .padding(.horizontal, Layout.screenMargin)
     }
@@ -210,10 +223,11 @@ struct CalendarView: View {
     private func monthLabelRow(_ abbrev: String, firstDayColumn: Int) -> some View {
         LazyVGrid(columns: CalendarColumns.gridItems, spacing: 0) {
             ForEach(0..<CalendarColumns.count, id: \.self) { column in
-                Text(column == firstDayColumn ? abbrev : "")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.floGray)
-                    .tracking(1)
+                // Figma: Inter Bold 10, black.
+                // Left-aligned in the first column (Brittany, Nov 28).
+                Text(column == 0 ? abbrev : "")
+                    .font(.floInter(10, bold: true))
+                    .foregroundColor(.black)
                     .frame(maxWidth: .infinity)
             }
         }
@@ -328,6 +342,9 @@ struct CalendarView: View {
             selectedDate = date
         }
         if opensEntry {
+            // Decided at tap time so a first save can't swap the screen
+            // out from under the person writing.
+            dayHasEntries = !JournalManager.shared.entries(for: date).isEmpty
             showEntry = true
         } else {
             showSingleDay = true
@@ -454,10 +471,10 @@ struct DayCellWithPhase: View {
     private var isPhaseStart: Bool { cycleData.isPhaseStart(for: day) }
     private var isPhaseEnd: Bool { cycleData.isPhaseEnd(for: day) }
 
-    // Round left edge if: phase starts OR day is in first column (Monday)
-    private var shouldRoundLeft: Bool { isPhaseStart || columnIndex == 0 }
-    // Round right edge if: phase ends OR day is in last column (Sunday)
-    private var shouldRoundRight: Bool { isPhaseEnd || columnIndex == 6 }
+    // Each phase is its own bubble (Brittany, Nov 28 evening): round where a
+    // phase starts or ends, and at the row and month edges.
+    private var shouldRoundLeft: Bool { isPhaseStart || columnIndex == 0 || day == 1 }
+    private var shouldRoundRight: Bool { isPhaseEnd || columnIndex == 6 || day == cycleData.daysInMonth }
 
     var body: some View {
         ZStack {
@@ -475,6 +492,7 @@ struct DayCellWithPhase: View {
                         roundRight: shouldRoundRight,
                         cornerRadius: Self.bandHeight / 2
                     ))
+                    // 4pt gap between neighboring phase bubbles.
                     .padding(.leading, isPhaseStart && day != 1 ? 4 : 0)
                     .padding(.trailing, isPhaseEnd && day != cycleData.daysInMonth ? 4 : 0)
                     .opacity(cycleData.isEstimated ? Self.estimatedPhaseOpacity : 1)
@@ -511,16 +529,25 @@ struct DayCellWithPhase: View {
                     }
 
                     Text("\(day)")
-                        .font(isToday ? .system(size: 16, weight: .bold) : .floBodyMedium)
-                        .fontWeight(isToday ? .bold : (isSelected ? .semibold : .regular))
-                        .foregroundColor(isSelected && !isToday ? .white : (isToday ? .black : .floCharcoal))
+                        // Figma: bold 16, black.
+                        .font(.floInter(16, bold: true))
+                        .foregroundColor(isSelected && !isToday ? .white : .black)
                 }
                 .frame(width: 32, height: 32)
                 .scaleEffect(isSelected ? 1.05 : 1.0)
                 .animation(FloAnimation.springSnappy, value: isSelected)
-                // The number (a 36pt circle) is the date's own target.
-                .contentShape(Circle().inset(by: -2))
+                // Only the number itself opens the journal (a 26pt circle).
+                // The old 36pt target filled ~74% of a 49pt column and left
+                // ~6pt slivers for the phase band, so the band felt untappable.
+                .contentShape(Circle().inset(by: 3))
                 .onTapGesture { onTapDay() }
+                // Press and hold a date for its phase, too.
+                .onLongPressGesture(minimumDuration: 0.4) {
+                    if cycleData.hasPhaseData {
+                        FloHaptics.medium()
+                        onTapPhase()
+                    }
+                }
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel("Journal for day \(day)")
 

@@ -74,7 +74,7 @@ struct LogCycleView: View {
         }
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .floShadow(FloShadow.elevated)
+        .floShadow(FloShadow.designCard)
     }
 }
 
